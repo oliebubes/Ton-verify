@@ -732,7 +732,8 @@ export async function referralInfo(ctx, user) {
   const list = await ctx.store.list('referrals', { inviter_id: user.id }, { order: 'id DESC', limit: 100 });
   const items = [];
   for (const r of list) { const inv = await ctx.store.get('users', { id: r.invitee_id }); items.push({ id: r.id, label: inv && inv.username ? inv.username : inv ? inv.public_id : '', status: r.status === 'qualified' ? 'completed' : 'pending', reward: r.reward_amount ? fmt(dec(r.reward_amount)) : null, createdAt: r.created_at }); }
-  const link = ctx.cfg.referralBaseUrl ? `${ctx.cfg.referralBaseUrl}/?ref=${code}` : (ctx.cfg.botUsername ? `https://t.me/${ctx.cfg.botUsername}?start=${code}` : null);
+  // Only people with a username get an invitation link. Before that, the link is not shown.
+  const link = !user.username ? null : (ctx.cfg.referralBaseUrl ? `${ctx.cfg.referralBaseUrl}/?ref=${code}` : (ctx.cfg.botUsername ? `https://t.me/${ctx.cfg.botUsername}?start=${code}` : null));
   return { link, code, qualifyingCount: list.filter((r) => r.status === 'qualified').length, items };
 }
 export const qualifyingCount = (ctx, userId) => ctx.store.count('referrals', { inviter_id: userId, status: 'qualified' });
