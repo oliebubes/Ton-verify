@@ -26,28 +26,34 @@ export function loadConfig(env = process.env, { strict = true } = {}) {
     botUsername: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '').trim(),
     adminBotToken: env.ADMIN_BOT_TOKEN || '',
     codePepper: env.CODE_PEPPER || '',
-    emailMode: env.EMAIL_MODE || 'smtp',
-    smtp: { host: env.SMTP_HOST || 'smtp.gmail.com', port: num(env.SMTP_PORT, 465), user: env.SMTP_USER || '', pass: env.SMTP_PASS || '', fromName: env.EMAIL_FROM_NAME || 'BETCRYPTO' },
-    emailDailyCap: num(env.EMAIL_DAILY_CAP, 450),
+    emailMode: 'smtp',
+    smtp: { host: 'smtp.gmail.com', port: 465, user: env.SMTP_USER || '', pass: env.SMTP_PASS || '', fromName: 'BETCRYPTO' },
+    emailDailyCap: 450,
     plisioKey: env.PLISIO_SECRET_KEY || '',
     // ONLY these Plisio currency IDs can ever credit a deposit. They are the four real (mainnet) USDT networks.
-    plisioAllowed: String(env.PLISIO_ALLOWED_PSYS || 'USDT_TRX,USDT,USDT_BSC,USDT_TON').split(',').map((s) => s.trim()).filter(Boolean),
+    plisioAllowed: ['USDT_TRX', 'USDT', 'USDT_BSC', 'USDT_TON'],
     cronSecret: env.CRON_SECRET || '',
+    solanaRpcUrl: 'https://api.mainnet-beta.solana.com',
+    btcExplorerUrl: 'https://mempool.space/api',
+    paymosKey: env.PAYMOS_API_KEY || '',
+    paymosSecret: env.PAYMOS_API_SECRET || '',
+    paymosWebhookSecret: env.PAYMOS_WEBHOOK_SECRET || '',
+    paymosProjectId: env.PAYMOS_PROJECT_ID || 'prj_5j5iYfcCkRfqEObxNWnW9H',
+    paymosIsTest: String(env.PAYMOS_API_KEY || '').startsWith('pk_test_'),   // the key says the mode: pk_test_ = test, pk_live_ = live
+    smtpBackup: { host: 'smtp.gmail.com', port: 465, user: env.SMTP2_USER || '', pass: env.SMTP2_PASS || '', fromName: 'BETCRYPTO' },
     adminTelegramIds: String(env.ADMIN_TELEGRAM_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
     adminSecretKey: env.ADMIN_SECRET_KEY || '',
     referralBaseUrl: String(env.REFERRAL_BASE_URL || '').replace(/\/+$/, ''),
-    trustProxy: truthy(env.TRUST_PROXY, true),
-    cookieSecure: truthy(env.COOKIE_SECURE, true),
-    enableScheduler: truthy(env.ENABLE_SCHEDULER, false),
-    sessionDaysWeb: num(env.SESSION_DAYS_WEB, 30),
-    sessionDaysTelegram: num(env.SESSION_DAYS_TELEGRAM, 7),
-    adminSessionHours: num(env.ADMIN_SESSION_HOURS, 8),
+    trustProxy: true,
+    cookieSecure: true,
+    enableScheduler: false,
+    sessionDaysWeb: 30,
+    sessionDaysTelegram: 7,
+    adminSessionHours: 8,
     // business rules (from the approved frontend)
-    minWithdrawUsdt: num(env.MIN_WITHDRAW_USDT, 50000),
-    requiredReferrals: num(env.REQUIRED_REFERRALS, 5),
-    referralRewardUsdt: String(env.REFERRAL_REWARD_USDT || '10'),
-    minPurchaseUsdt: String(env.MIN_PURCHASE_USDT || '1'),
-    quoteTtlSeconds: num(env.QUOTE_TTL_SECONDS, 60),
+    minWithdrawUsdt: 50000,
+    requiredReferrals: 5,
+    referralRewardUsdt: '10',
     betDays: 7,
     voidAfterHours: 24,          // no price for a whole day after settlement time -> full stake back to Earnings
     codeTtlSeconds: 600, codeMaxAttempts: 5, codeResendSeconds: 60, codesPerHour: 5, codesPerIpHour: 20,
@@ -142,8 +148,6 @@ function decryptSecret(cfg, blob) { const [iv, tag, enc] = String(blob).split('.
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const b32encode = (buf) => { let bits = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); let out = ''; for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]; return out; };
 const b32decode = (s) => { let bits = ''; for (const ch of s.replace(/=+$/, '')) bits += B32.indexOf(ch).toString(2).padStart(5, '0'); const bytes = []; for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(bytes); };
-export function totpAt(secretB32, tMs) { const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(Math.floor(tMs / 30000))); const h = crypto.createHmac('sha1', b32decode(secretB32)).update(c).digest(); const o = h[h.length - 1] & 15; const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]; return String(n % 1000000).padStart(6, '0'); }
-export const totpVerify = (secret, code, nowMs) => [-1, 0, 1].some((w) => safeEq(totpAt(secret, nowMs + w * 30000), String(code).trim()));
 export const newTotpSecret = () => b32encode(crypto.randomBytes(20));
 
 /* =============================== 4. TELEGRAM VERIFICATION =============================== */
@@ -225,7 +229,7 @@ export const SCHEMA = {
   purchases: T('id', ['id', 'user_id', 'quote_id', 'coin', 'usdt_amount', 'qty', 'price', 'journal_id', 'created_at'], [], [['quote_id']]),
   bets: T('id', ['id', 'public_id', 'user_id', 'idem_key', 'coin', 'prediction', 'stake', 'payout_total', 'start_price', 'start_source', 'start_ts', 'settles_at', 'status', 'result', 'final_price', 'final_source', 'final_ts', 'stake_journal_id', 'settle_journal_id', 'settled_at', 'created_at'], [], [['public_id'], ['user_id', 'idem_key']], { status: 'open' }),
   referrals: T('id', ['id', 'inviter_id', 'invitee_id', 'status', 'reward_amount', 'reward_journal_id', 'created_at', 'qualified_at'], [], [['invitee_id']], { status: 'pending' }),
-  withdrawals: T('id', ['id', 'public_id', 'user_id', 'idem_key', 'asset', 'network', 'amount', 'usd_value', 'address', 'status', 'reason', 'txn_hash', 'admin_id', 'hold_journal_id', 'final_journal_id', 'requested_at', 'decided_at', 'paid_at'], [], [['public_id'], ['user_id', 'idem_key'], { cols: ['user_id', 'asset'], when: { status: { in: ['pending', 'approved'] } } }], { status: 'pending' }),
+  withdrawals: T('id', ['id', 'public_id', 'user_id', 'idem_key', 'asset', 'network', 'amount', 'usd_value', 'address', 'status', 'reason', 'txn_hash', 'admin_id', 'hold_journal_id', 'final_journal_id', 'approver_a', 'approver_b', 'requested_at', 'decided_at', 'paid_at'], [], [['public_id'], ['user_id', 'idem_key'], { cols: ['user_id', 'asset'], when: { status: { in: ['pending', 'approved'] } } }], { status: 'pending' }),
   notifications: T('id', ['id', 'user_id', 'audience', 'kind', 'payload', 'read_at', 'created_at'], ['payload'], [], { audience: 'user', payload: {} }),
   admins: T('id', ['id', 'tg_id', 'label', 'password_hash', 'totp_secret', 'totp_enabled', 'created_at'], [], [['tg_id']], { totp_enabled: false }),
   admin_sessions: T('id', ['id', 'token_hash', 'admin_id', 'stage', 'expires_at', 'reauth_at', 'revoked_at', 'created_at'], [], [['token_hash']], { stage: 'password' }),
@@ -375,7 +379,11 @@ CREATE TABLE IF NOT EXISTS user_locations (
 CREATE INDEX IF NOT EXISTS user_locations_user_idx ON user_locations (user_id, id DESC);
 CREATE INDEX IF NOT EXISTS user_locations_ip_idx ON user_locations (ip_hash);
 CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
-` }];
+` }, { name: '002_two_admin_approval', sql: `
+ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS approver_a bigint;
+ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS approver_b bigint;
+` }, { name: '003_mail_backup', sql: `CREATE TABLE IF NOT EXISTS email_daily_counter_backup (day date PRIMARY KEY, count int NOT NULL);` }, { name: '004_solana_network', sql: `ALTER TABLE deposit_addresses DROP CONSTRAINT IF EXISTS deposit_addresses_network_check;
+ALTER TABLE deposit_addresses ADD CONSTRAINT deposit_addresses_network_check CHECK (network IN ('TRC20','ERC20','BEP20','TON','SOL'));` }, { name: '005_holding_stops', sql: `CREATE TABLE IF NOT EXISTS holding_stops (user_id bigint NOT NULL REFERENCES users(id), coin text NOT NULL CHECK (coin IN ('BTC','ETH','SOL')), stopped_at timestamptz NOT NULL DEFAULT now(), stop_price text NOT NULL, PRIMARY KEY (user_id, coin));` }, { name: '006_holding_resume', sql: `ALTER TABLE holding_stops ADD COLUMN IF NOT EXISTS resumed_at timestamptz;` }, { name: '007_profile_prefs', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS language text, ADD COLUMN IF NOT EXISTS avatar text, ADD COLUMN IF NOT EXISTS permissions jsonb NOT NULL DEFAULT '{}'::jsonb;` }, { name: '008_withdrawal_hash_unique', sql: `CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_txn_hash_unique ON withdrawals (txn_hash) WHERE txn_hash IS NOT NULL;` }, { name: '009_withdrawal_paid_amount', sql: `ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS paid_amount text;` }, { name: '010_withdrawal_reward_reason', sql: `ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS reward_reason text;` }];
 
 /* =============================== 7. POSTGRESQL STORE =============================== */
 const q1 = (c) => `"${c}"`;
@@ -451,6 +459,16 @@ function buildStore(q) {
     async emailCapHit(cap) {
       const r = await one(`INSERT INTO email_daily_counter(day, count) VALUES (current_date, 1)
         ON CONFLICT (day) DO UPDATE SET count = email_daily_counter.count + 1 WHERE email_daily_counter.count < $1 RETURNING count`, [cap]);
+      return r ? { ok: true, count: r.count } : { ok: false, count: cap };
+    },
+    async emailSentToday() {
+      const p = await one(`SELECT count FROM email_daily_counter WHERE day = current_date`, []);
+      const b = await one(`SELECT count FROM email_daily_counter_backup WHERE day = current_date`, []);
+      return { primary: p ? Number(p.count) : 0, backup: b ? Number(b.count) : 0 };
+    },
+    async emailCapHitBackup(cap) {
+      const r = await one(`INSERT INTO email_daily_counter_backup(day, count) VALUES (current_date, 1)
+        ON CONFLICT (day) DO UPDATE SET count = email_daily_counter_backup.count + 1 WHERE email_daily_counter_backup.count < $1 RETURNING count`, [cap]);
       return r ? { ok: true, count: r.count } : { ok: false, count: cap };
     },
     async translationChars(month, add) {
@@ -548,16 +566,19 @@ export async function runMigrations(store) {
 /* =============================== 8. EMAIL (verification and reset CODES only) =============================== */
 export function createMailer(cfg) {
   if (cfg.emailMode === 'console') return { async sendCode({ to, code, purpose }) { console.log(`[EMAIL-DEV] ${purpose} code for ${to}: ${code}`); } };
-  let transport;
+  const transports = {};
   const SUBJECT = { signup: 'Your BETCRYPTO verification code', reset: 'Your BETCRYPTO password reset code', link_email: 'Confirm your email for BETCRYPTO', link_tg: 'Confirm linking your Telegram to BETCRYPTO' };
   return {
-    async sendCode({ to, code, purpose, ttlMinutes }) {
-      if (!transport) {
+    async sendCode({ to, code, purpose, ttlMinutes, sender = 'primary' }) {
+      const s = sender === 'backup' ? cfg.smtpBackup : cfg.smtp;
+      if (!s.user || !s.pass) throw new Error('mail sender not configured');
+      if (!transports[sender]) {
         const nodemailer = (await import('nodemailer')).default;
-        transport = nodemailer.createTransport({ host: cfg.smtp.host, port: cfg.smtp.port, secure: cfg.smtp.port === 465, auth: { user: cfg.smtp.user, pass: cfg.smtp.pass }, connectionTimeout: 10000, socketTimeout: 15000 });
+        transports[sender] = nodemailer.createTransport({ host: s.host, port: s.port, secure: s.port === 465, auth: { user: s.user, pass: s.pass }, connectionTimeout: 10000, socketTimeout: 15000 });
       }
+      const transport = transports[sender];
       await transport.sendMail({
-        from: `"${cfg.smtp.fromName}" <${cfg.smtp.user}>`, to, subject: SUBJECT[purpose] || 'Your BETCRYPTO code',
+        from: `"${s.fromName}" <${s.user}>`, to, subject: SUBJECT[purpose] || 'Your BETCRYPTO code',
         text: `Your BETCRYPTO code is ${code}\n\nIt works once and expires in ${ttlMinutes} minutes. If you did not ask for it, ignore this email and never share the code.`,
         html: `<p>Your BETCRYPTO code is:</p><p style="font-size:28px;letter-spacing:6px"><b>${code}</b></p><p>It works once and expires in ${ttlMinutes} minutes. If you did not ask for it, ignore this email and never share the code.</p>`
       });
@@ -573,10 +594,48 @@ const addSec = (ctx, s) => new Date(ctx.now().getTime() + s * 1000);
 const audit = (ctx, rec) => ctx.store.insert('audit_log', { actor_type: rec.actorType || 'system', actor_id: rec.actorId == null ? null : String(rec.actorId), action: rec.action, target_type: rec.targetType || null, target_id: rec.targetId == null ? null : String(rec.targetId), details: rec.details || {} }).catch((e) => ctx.log('audit failed', e.message));
 export async function isPaused(ctx, name) { const s = await ctx.store.get('settings', { key: name }); return !!(s && s.value && s.value.on); }
 
+// Every customer notification starts with an emoji, so each message is easy to spot.
+export const NOTE_EMOJI = {
+  admin_reward: '🎁', deposit_credited: '💰', withdrawal_submitted: '📝', withdrawal_approved: '✅', withdrawal_rejected: '❌',
+  withdrawal_paid: '💸', withdrawal_partial: '💸', withdrawal_cancelled: '🚫', bet_placed: '🎯', bet_win: '🏆', bet_lost: '📉', bet_returned: '↩️',
+  swap_done: '🔄', holding_stopped: '🛑', holding_started: '▶️', referral_qualified: '👥', deposit_failed: '⚠️',
+};
+export const noteWithEmoji = (kind, text) => `${NOTE_EMOJI[kind] || '🔔'} ${text}`;
+// Customer notifications in the ten app languages. The customer's own language is used; English is the fallback.
+export const NOTE_LANGS = ["en", "es", "fr", "ar", "pt", "ru", "zh", "hi", "tr", "de"];
+export const REASON_LABEL = {"en": "Reason", "es": "Motivo", "fr": "Raison", "ar": "السبب", "pt": "Motivo", "ru": "Причина", "zh": "原因", "hi": "कारण", "tr": "Neden", "de": "Grund"};
+export const NOTE_I18N = {
+  admin_reward: {en: "You received a reward of {amount} USDT.{reason}", es: "Recibiste una recompensa de {amount} USDT.{reason}", fr: "Vous avez reçu une récompense de {amount} USDT.{reason}", ar: "لقد تلقيت مكافأة قدرها {amount} USDT.{reason}", pt: "Você recebeu uma recompensa de {amount} USDT.{reason}", ru: "Вы получили награду {amount} USDT.{reason}", zh: "您获得了 {amount} USDT 的奖励。{reason}", hi: "आपको {amount} USDT का इनाम मिला।{reason}", tr: "{amount} USDT ödül aldınız.{reason}", de: "Du hast eine Belohnung von {amount} USDT erhalten.{reason}"},
+  deposit_credited: {en: "Deposit confirmed: {amount} USDT was added to your Fund Balance.", es: "Depósito confirmado: {amount} USDT se añadieron a tu saldo de fondos.", fr: "Dépôt confirmé : {amount} USDT ont été ajoutés à votre solde de fonds.", ar: "تم تأكيد الإيداع: أُضيف {amount} USDT إلى رصيد التمويل الخاص بك.", pt: "Depósito confirmado: {amount} USDT foram adicionados ao seu saldo de fundos.", ru: "Пополнение подтверждено: {amount} USDT зачислены на ваш баланс пополнения.", zh: "充值已确认：{amount} USDT 已加入您的资金余额。", hi: "जमा की पुष्टि हुई: {amount} USDT आपके फंड बैलेंस में जोड़ा गया।", tr: "Yatırma onaylandı: {amount} USDT Fon bakiyenize eklendi.", de: "Einzahlung bestätigt: {amount} USDT wurden deinem Fondsguthaben gutgeschrieben."},
+  bet_placed: {en: "Bet accepted: {coin} {prediction}, stake {stake} USDT. Result in {days} day(s).", es: "Apuesta aceptada: {coin} {prediction}, apuesta {stake} USDT. Resultado en {days} día(s).", fr: "Pari accepté : {coin} {prediction}, mise {stake} USDT. Résultat dans {days} jour(s).", ar: "تم قبول التوقع: {coin} {prediction}، الرهان {stake} USDT. النتيجة خلال {days} يوم/أيام.", pt: "Aposta aceita: {coin} {prediction}, aposta {stake} USDT. Resultado em {days} dia(s).", ru: "Прогноз принят: {coin} {prediction}, ставка {stake} USDT. Результат через {days} дн.", zh: "投注已接受：{coin} {prediction}，投注额 {stake} USDT。{days} 天后公布结果。", hi: "अनुमान स्वीकृत: {coin} {prediction}, दांव {stake} USDT। परिणाम {days} दिन में।", tr: "Bahis kabul edildi: {coin} {prediction}, bahis {stake} USDT. Sonuç {days} gün içinde.", de: "Wette angenommen: {coin} {prediction}, Einsatz {stake} USDT. Ergebnis in {days} Tag(en)."},
+  bet_win: {en: "You won! {payout} USDT was added to your Earnings Balance.", es: "¡Ganaste! {payout} USDT se añadieron a tu saldo de ganancias.", fr: "Vous avez gagné ! {payout} USDT ont été ajoutés à votre solde de gains.", ar: "لقد فزت! تمت إضافة {payout} USDT إلى رصيد الأرباح.", pt: "Você ganhou! {payout} USDT foram adicionados ao seu saldo de ganhos.", ru: "Вы выиграли! {payout} USDT зачислены на ваш баланс дохода.", zh: "您赢了！{payout} USDT 已加入您的收益余额。", hi: "आप जीते! {payout} USDT आपके कमाई शेष में जोड़े गए।", tr: "Kazandınız! {payout} USDT Kazanç bakiyenize eklendi.", de: "Du hast gewonnen! {payout} USDT wurden deinem Verdienst-Guthaben gutgeschrieben."},
+  bet_lost: {en: "Bet lost: {returned} USDT of your stake was returned to your Earnings Balance.", es: "Apuesta perdida: {returned} USDT de tu apuesta se devolvieron a tu saldo de ganancias.", fr: "Pari perdu : {returned} USDT de votre mise ont été remboursés sur votre solde de gains.", ar: "خسرت التوقع: تم إرجاع {returned} USDT من رهانك إلى رصيد الأرباح.", pt: "Aposta perdida: {returned} USDT da sua aposta foram devolvidos ao seu saldo de ganhos.", ru: "Прогноз не сбылся: {returned} USDT из ставки возвращены на баланс дохода.", zh: "预测失败：您的投注中 {returned} USDT 已退还至收益余额。", hi: "अनुमान गलत: आपके दांव के {returned} USDT कमाई शेष में लौटा दिए गए।", tr: "Tahmin kaybedildi: bahsinizin {returned} USDT'si Kazanç bakiyenize iade edildi.", de: "Vorhersage verloren: {returned} USDT deines Einsatzes wurden deinem Verdienst-Guthaben gutgeschrieben."},
+  bet_void: {en: "Bet cancelled (no price available): your full stake of {stake} USDT was returned to your Earnings Balance.", es: "Apuesta cancelada (sin precio disponible): tu apuesta completa de {stake} USDT se devolvió a tu saldo de ganancias.", fr: "Pari annulé (prix indisponible) : votre mise de {stake} USDT a été entièrement remboursée sur votre solde de gains.", ar: "تم إلغاء التوقع (لا يتوفر سعر): تم إرجاع رهانك الكامل {stake} USDT إلى رصيد الأرباح.", pt: "Aposta cancelada (sem preço disponível): sua aposta completa de {stake} USDT foi devolvida ao seu saldo de ganhos.", ru: "Прогноз отменён (нет цены): вся ставка {stake} USDT возвращена на баланс дохода.", zh: "投注已取消（无可用价格）：您的全部 {stake} USDT 投注已退还至收益余额。", hi: "दांव रद्द (कोई भाव उपलब्ध नहीं): आपका पूरा {stake} USDT दांव कमाई शेष में लौटा दिया गया।", tr: "Bahis iptal edildi (fiyat yok): {stake} USDT bahsinizin tamamı Kazanç bakiyenize iade edildi.", de: "Wette storniert (kein Kurs verfügbar): dein gesamter Einsatz von {stake} USDT wurde deinem Verdienst-Guthaben gutgeschrieben."},
+  swap_done: {en: "You swapped {from} for {qty} {coin}. It is now trading automatically. To stop it, open Earnings, tap your {coin} holding, then tap Stop trading.", es: "Intercambiaste {from} por {qty} {coin}. Ahora se negocia automáticamente. Para detenerlo, abre Ganancias, toca tu tenencia de {coin} y luego toca Detener trading.", fr: "Vous avez échangé {from} contre {qty} {coin}. Il est maintenant négocié automatiquement. Pour l'arrêter, ouvrez Gains, touchez votre avoir {coin}, puis touchez Arrêter le trading.", ar: "لقد بدّلت {from} إلى {qty} {coin}. يتم تداوله الآن تلقائياً. لإيقافه، افتح الأرباح واضغط على ممتلكاتك من {coin} ثم اضغط إيقاف التداول.", pt: "Você trocou {from} por {qty} {coin}. Agora ele é negociado automaticamente. Para pará-lo, abra Ganhos, toque na sua posição de {coin} e depois em Parar trading.", ru: "Вы обменяли {from} на {qty} {coin}. Теперь он торгуется автоматически. Чтобы остановить, откройте «Доход», нажмите на свой баланс {coin} и затем «Остановить торговлю».", zh: "您已将 {from} 兑换为 {qty} {coin}。现在将自动交易。如需停止，请打开收益，点击您的 {coin} 持仓，然后点击“停止交易”。", hi: "आपने {from} को {qty} {coin} में बदला। अब यह अपने-आप ट्रेड हो रहा है। रोकने के लिए कमाई खोलें, अपनी {coin} होल्डिंग दबाएँ, फिर ट्रेडिंग रोकें दबाएँ।", tr: "{from} karşılığında {qty} {coin} takas ettiniz. Artık otomatik olarak işlem görüyor. Durdurmak için Kazançlar'ı açın, {coin} varlığınıza dokunun, sonra Trading'i durdur'a dokunun.", de: "Du hast {from} gegen {qty} {coin} getauscht. Es wird jetzt automatisch gehandelt. Zum Stoppen öffne Verdienst, tippe auf deinen {coin}-Bestand und dann auf Trading stoppen."},
+  purchase_done: {en: "Exchange confirmed: {qty} {coin} added to your holdings.", es: "Intercambio confirmado: {qty} {coin} añadidos a tus tenencias.", fr: "Échange confirmé : {qty} {coin} ajoutés à vos avoirs.", ar: "تم تأكيد التبادل: أُضيف {qty} {coin} إلى ممتلكاتك.", pt: "Troca confirmada: {qty} {coin} adicionados às suas posições.", ru: "Обмен подтверждён: {qty} {coin} добавлены в ваши активы.", zh: "兑换已确认：{qty} {coin} 已加入您的持仓。", hi: "एक्सचेंज की पुष्टि: {qty} {coin} आपकी होल्डिंग में जोड़े गए।", tr: "Takas onaylandı: {qty} {coin} varlıklarınıza eklendi.", de: "Tausch bestätigt: {qty} {coin} wurden deinen Beständen hinzugefügt."},
+  referral_reward: {en: "Referral reward: {amount} USDT was added to your Earnings Balance.", es: "Recompensa por referido: {amount} USDT se añadieron a tu saldo de ganancias.", fr: "Récompense de parrainage : {amount} USDT ont été ajoutés à votre solde de gains.", ar: "مكافأة الإحالة: تمت إضافة {amount} USDT إلى رصيد الأرباح.", pt: "Recompensa por indicação: {amount} USDT foram adicionados ao seu saldo de ganhos.", ru: "Награда за реферала: {amount} USDT зачислены на баланс дохода.", zh: "推荐奖励：{amount} USDT 已加入您的收益余额。", hi: "रेफरल इनाम: {amount} USDT आपके कमाई शेष में जोड़े गए।", tr: "Davet ödülü: {amount} USDT Kazanç bakiyenize eklendi.", de: "Empfehlungsbonus: {amount} USDT wurden deinem Verdienst-Guthaben gutgeschrieben."},
+  withdrawal_submitted: {en: "Withdrawal request received: {amount} {asset}. It is pending review.", es: "Solicitud de retiro recibida: {amount} {asset}. Está pendiente de revisión.", fr: "Demande de retrait reçue : {amount} {asset}. Elle est en attente d'examen.", ar: "تم استلام طلب السحب: {amount} {asset}. وهو قيد المراجعة.", pt: "Pedido de saque recebido: {amount} {asset}. Está pendente de análise.", ru: "Запрос на вывод получен: {amount} {asset}. Ожидает проверки.", zh: "已收到提现请求：{amount} {asset}。待审核。", hi: "निकासी अनुरोध प्राप्त हुआ: {amount} {asset}. समीक्षा लंबित है।", tr: "Çekim talebi alındı: {amount} {asset}. İnceleme bekliyor.", de: "Auszahlungsanfrage erhalten: {amount} {asset}. Sie wird geprüft."},
+  withdrawal_approved: {en: "Withdrawal approved: {amount} {asset}. Payment is being processed.", es: "Retiro aprobado: {amount} {asset}. El pago se está procesando.", fr: "Retrait approuvé : {amount} {asset}. Le paiement est en cours de traitement.", ar: "تمت الموافقة على السحب: {amount} {asset}. يجري معالجة الدفع.", pt: "Saque aprovado: {amount} {asset}. O pagamento está sendo processado.", ru: "Вывод одобрен: {amount} {asset}. Платёж обрабатывается.", zh: "提现已批准：{amount} {asset}。付款正在处理中。", hi: "निकासी स्वीकृत: {amount} {asset}. भुगतान प्रक्रिया में है।", tr: "Çekim onaylandı: {amount} {asset}. Ödeme işleniyor.", de: "Auszahlung genehmigt: {amount} {asset}. Die Zahlung wird bearbeitet."},
+  withdrawal_rejected: {en: "Withdrawal rejected: {amount} {asset} was returned to your balance.{reason}", es: "Retiro rechazado: {amount} {asset} se devolvió a tu saldo.{reason}", fr: "Retrait refusé : {amount} {asset} a été remboursé sur votre solde.{reason}", ar: "تم رفض السحب: أُعيد {amount} {asset} إلى رصيدك.{reason}", pt: "Saque recusado: {amount} {asset} foi devolvido ao seu saldo.{reason}", ru: "Вывод отклонён: {amount} {asset} возвращены на ваш баланс.{reason}", zh: "提现被拒绝：{amount} {asset} 已退回您的余额。{reason}", hi: "निकासी अस्वीकृत: {amount} {asset} आपके शेष में वापस कर दिया गया।{reason}", tr: "Çekim reddedildi: {amount} {asset} bakiyenize iade edildi.{reason}", de: "Auszahlung abgelehnt: {amount} {asset} wurde deinem Guthaben gutgeschrieben.{reason}"},
+  withdrawal_paid: {en: "Withdrawal paid: {amount} {asset} was sent.", es: "Retiro pagado: se enviaron {amount} {asset}.", fr: "Retrait payé : {amount} {asset} ont été envoyés.", ar: "تم دفع السحب: تم إرسال {amount} {asset}.", pt: "Saque pago: {amount} {asset} foram enviados.", ru: "Вывод выплачен: отправлено {amount} {asset}.", zh: "提现已支付：已发送 {amount} {asset}。", hi: "निकासी भुगतान हुआ: {amount} {asset} भेजे गए।", tr: "Çekim ödendi: {amount} {asset} gönderildi.", de: "Auszahlung gezahlt: {amount} {asset} wurden gesendet."},
+  withdrawal_cancelled: {en: "Withdrawal cancelled: {amount} {asset} was returned to your balance.", es: "Retiro cancelado: {amount} {asset} se devolvió a tu saldo.", fr: "Retrait annulé : {amount} {asset} a été remboursé sur votre solde.", ar: "تم إلغاء السحب: أُعيد {amount} {asset} إلى رصيدك.", pt: "Saque cancelado: {amount} {asset} foi devolvido ao seu saldo.", ru: "Вывод отменён: {amount} {asset} возвращены на ваш баланс.", zh: "提现已取消：{amount} {asset} 已退回您的余额。", hi: "निकासी रद्द: {amount} {asset} आपके शेष में वापस कर दिया गया।", tr: "Çekim iptal edildi: {amount} {asset} bakiyenize iade edildi.", de: "Auszahlung storniert: {amount} {asset} wurde deinem Guthaben gutgeschrieben."},
+  withdrawal_partial: {en: "Withdrawal sent: {sent} {asset}. The unpaid {remainder} {asset} was returned to your balance.", es: "Retiro enviado: {sent} {asset}. Los {remainder} {asset} no pagados se devolvieron a tu saldo.", fr: "Retrait envoyé : {sent} {asset}. Les {remainder} {asset} non payés ont été remboursés sur votre solde.", ar: "تم إرسال السحب: {sent} {asset}. أُعيد {remainder} {asset} غير المدفوعة إلى رصيدك.", pt: "Saque enviado: {sent} {asset}. Os {remainder} {asset} não pagos foram devolvidos ao seu saldo.", ru: "Вывод отправлен: {sent} {asset}. Неоплаченные {remainder} {asset} возвращены на ваш баланс.", zh: "提现已发送：{sent} {asset}。未支付的 {remainder} {asset} 已退回您的余额。", hi: "निकासी भेजी गई: {sent} {asset}. शेष {remainder} {asset} आपके शेष में लौटा दिए गए।", tr: "Çekim gönderildi: {sent} {asset}. Ödenmeyen {remainder} {asset} bakiyenize iade edildi.", de: "Auszahlung gesendet: {sent} {asset}. Die nicht gezahlten {remainder} {asset} wurden deinem Guthaben gutgeschrieben."},
+  withdrawal_reward: {en: "Withdrawal sent: {sent} {asset}. This includes a reward of {reward} {asset}.{reason}", es: "Retiro enviado: {sent} {asset}. Incluye una recompensa de {reward} {asset}.{reason}", fr: "Retrait envoyé : {sent} {asset}. Cela inclut une récompense de {reward} {asset}.{reason}", ar: "تم إرسال السحب: {sent} {asset}. يتضمن مكافأة قدرها {reward} {asset}.{reason}", pt: "Saque enviado: {sent} {asset}. Inclui uma recompensa de {reward} {asset}.{reason}", ru: "Вывод отправлен: {sent} {asset}. Включает награду {reward} {asset}.{reason}", zh: "提现已发送：{sent} {asset}。其中包含 {reward} {asset} 的奖励。{reason}", hi: "निकासी भेजी गई: {sent} {asset}. इसमें {reward} {asset} का इनाम शामिल है।{reason}", tr: "Çekim gönderildi: {sent} {asset}. Bu tutar {reward} {asset} ödül içerir.{reason}", de: "Auszahlung gesendet: {sent} {asset}. Enthalten ist eine Belohnung von {reward} {asset}.{reason}"},
+  account_status: {en: "Your account status is now: {status}.", es: "El estado de tu cuenta es ahora: {status}.", fr: "Le statut de votre compte est maintenant : {status}.", ar: "حالة حسابك الآن: {status}.", pt: "O status da sua conta agora é: {status}.", ru: "Статус вашего аккаунта теперь: {status}.", zh: "您的账户状态现为：{status}。", hi: "आपके खाते की स्थिति अब है: {status}।", tr: "Hesabınızın durumu artık: {status}.", de: "Dein Kontostatus ist jetzt: {status}."},
+};
+// Fills the placeholders. A reason is added with its label in the customer's language only when there is one.
+export function noteFor(kind, payload = {}, lang = 'en') {
+  const row = NOTE_I18N[kind]; if (!row) return null;
+  const tpl = row[NOTE_LANGS.includes(lang) ? lang : 'en'] || row.en;
+  const reason = payload.reason ? ` ${REASON_LABEL[NOTE_LANGS.includes(lang) ? lang : 'en']}: ${payload.reason}` : '';
+  return tpl.replace(/\{(\w+)\}/g, (m, key) => (key === 'reason' ? reason : payload[key] !== undefined ? String(payload[key]) : m));
+}
+
 const NOTE_TEXT = {
+  admin_reward: (p) => `You received a reward of ${p.amount} USDT.${p.reason ? ' Reason: ' + p.reason : ''}`,
   deposit_credited: (p) => `Deposit confirmed: ${p.amount} USDT was added to your Deposit Balance.`,
-  bet_placed: (p) => `Bet accepted: ${p.coin} ${p.prediction}, stake ${p.stake} USDT. Result in 7 days.`,
-  bet_won: (p) => `You won! ${p.payout} USDT was added to your Earnings Balance.`,
+  bet_placed: (p) => betPlacedMessage({ coin: p.coin, prediction: p.prediction, stake: p.stake, days: p.days }),
+  bet_win: (p) => `You won! ${p.payout} USDT was added to your Earnings Balance.`,
   bet_lost: (p) => `Bet lost: ${p.returned} USDT of your stake was returned to your Earnings Balance.`,
   bet_void: (p) => `Bet cancelled (no price available): your full stake of ${p.stake} USDT was returned to your Earnings Balance.`,
   purchase_done: (p) => `Purchase confirmed: ${p.qty} ${p.coin} added to your holdings.`,
@@ -585,14 +644,17 @@ const NOTE_TEXT = {
   withdrawal_approved: (p) => `Withdrawal approved: ${p.amount} ${p.asset}. Payment is being processed.`,
   withdrawal_rejected: (p) => `Withdrawal rejected: ${p.amount} ${p.asset} was returned to your balance.${p.reason ? ' Reason: ' + p.reason : ''}`,
   withdrawal_paid: (p) => `Withdrawal paid: ${p.amount} ${p.asset} was sent.`,
+  withdrawal_partial: (p) => `Withdrawal sent: ${p.sent} ${p.asset}. The unpaid ${p.remainder} ${p.asset} was returned to your balance.`,
+  withdrawal_reward: (p) => `Withdrawal sent: ${p.sent} ${p.asset}. This includes a reward of ${p.reward} ${p.asset}.${p.reason ? ' ' + p.reason : ''}`,
   account_status: (p) => `Your account status is now: ${p.status}.`
 };
 export async function notify(ctx, { userId = null, audience = 'user', kind, payload = {} }) {
   try {
     await ctx.store.insert('notifications', { user_id: userId, audience, kind, payload });
-    if (audience === 'user' && userId && ctx.cfg.botToken && NOTE_TEXT[kind]) {
+    if (audience === 'user' && userId && ctx.cfg.botToken && NOTE_I18N[kind]) {
       const tg = await ctx.store.get('tg_identities', { user_id: userId });
-      if (tg) await tgSend(ctx, tg.tg_id, NOTE_TEXT[kind](payload));
+      const owner = await ctx.store.get('users', { id: userId });
+      if (tg) await tgSend(ctx, tg.tg_id, noteWithEmoji(kind, noteFor(kind, payload, owner && owner.language ? owner.language : 'en')));
     }
   } catch (e) { ctx.log('notify failed', e.message); }
 }
@@ -603,9 +665,22 @@ async function tgSend(ctx, chatId, text) {
     clearTimeout(t);
   } catch { /* best effort: users who never started the bot cannot be messaged */ }
 }
+// Admin alert text. Each alert names what happened, with the same emoji set as the customer notifications.
+export function adminAlertText(kind, p = {}) {
+  const who = p.username ? `@${p.username}` : (p.userId ? `user ${p.userId}` : '');
+  switch (kind) {
+    case 'new_withdrawal': return `💸 New withdrawal request: ${p.amount || ''} ${p.asset || ''} ${who}${p.qualifies === false ? ' (not qualified yet)' : ''}`.trim();
+    case 'new_deposit': return `💰 New deposit credited: ${p.amount || ''} USDT ${p.network ? 'on ' + p.network : ''} ${who}`.trim();
+    case 'new_prediction': return `🎯 New prediction: ${p.coin || ''} ${p.prediction || ''}, stake ${p.stake || ''} USDT, ${p.days || ''} day(s) ${who}`.trim();
+    case 'new_swap': return `🔄 New swap: ${p.amount || ''} ${p.from || ''} → ${p.received || ''} ${p.to || ''} ${who}`.trim();
+    case 'new_user': return `👋 New person joined: @${p.username || ''}`;
+    default: return `[BETCRYPTO admin] ${kind}: ${JSON.stringify(p).slice(0, 500)}`;
+  }
+}
 export async function alertAdmins(ctx, kind, payload) {
   await notify(ctx, { audience: 'admin', kind, payload });
-  for (const id of ctx.cfg.adminTelegramIds) await tgSend(ctx, id, `[BETCRYPTO admin] ${kind}: ${JSON.stringify(payload).slice(0, 500)}`);
+  const text = adminAlertText(kind, payload);
+  for (const id of ctx.cfg.adminTelegramIds) await tgSend(ctx, id, text);
 }
 
 /* =============================== 10. EMAIL CODES =============================== */
@@ -615,12 +690,15 @@ export async function issueCode(ctx, { purpose, subject, userId = null, to, meta
   if (last && ctx.now().getTime() - new Date(last.created_at).getTime() < cfg.codeResendSeconds * 1000) throw new AppError(429, 'TOO_MANY', 'wait before asking again');
   if ((await store.count('codes', { purpose, subject, created_at: { gte: new Date(ctx.now().getTime() - 3600e3) } })) >= cfg.codesPerHour) throw new AppError(429, 'TOO_MANY', 'too many codes');
   await limit(ctx, ['codeip', ip], 3600, cfg.codesPerIpHour);
-  const cap = await store.emailCapHit(cfg.emailDailyCap);
-  if (!cap.ok) throw new AppError(503, 'EMAIL_CAP', 'daily email limit reached');
+  let sender = 'primary';
+  if (!(await store.emailCapHit(cfg.emailDailyCap)).ok) {
+    if (!(await store.emailCapHitBackup(cfg.emailDailyCap)).ok) throw new AppError(503, 'EMAIL_CAP', 'Something went wrong. Please try again later, or open BETCRYPTO in Telegram.');
+    sender = 'backup';
+  }
   const code = newCode();
   await store.update('codes', { purpose, subject, used_at: null, invalidated_at: null }, { invalidated_at: nowD(ctx) });
   const row = await store.insert('codes', { purpose, subject, user_id: userId, code_hash: hashCode(cfg.codePepper, purpose, subject, code), expires_at: addSec(ctx, cfg.codeTtlSeconds), max_attempts: cfg.codeMaxAttempts, meta });
-  try { await ctx.mailer.sendCode({ to, code, purpose, ttlMinutes: Math.round(cfg.codeTtlSeconds / 60) }); }
+  try { await ctx.mailer.sendCode({ to, code, purpose, ttlMinutes: Math.round(cfg.codeTtlSeconds / 60), sender }); }
   catch (e) { await store.update('codes', { id: row.id }, { invalidated_at: nowD(ctx) }); ctx.log('email send failed', e.message); throw new AppError(502, 'EMAIL_FAILED', 'could not send email'); }
 }
 export async function verifyCode(ctx, { purpose, subject, code, ip }) {
@@ -647,9 +725,29 @@ export async function createSession(ctx, userId, kind) {
   await ctx.store.insert('sessions', { token_hash: sha256(token), user_id: userId, kind, expires_at: expires, last_seen_at: nowD(ctx) });
   return { token, expires };
 }
+export const AVATARS = ['BTC', 'ETH', 'SOL', 'USDT', 'TRX', 'BNB', 'TON', 'LTC', 'XRP', 'ADA', 'DOGE', 'DOT', 'LINK', 'AVAX', 'POL', 'BCH', 'USDC', 'XLM', 'BETCRYPTO', 'GIX'];
+const PERM_STATES = ['granted', 'declined', 'later', 'never', 'blocked'];
+// ---- Profile saves: language, avatar and the permission answers (kept on the account).
+export async function setProfileLanguage(ctx, user, language) {
+  if (!/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(String(language || ''))) throw new AppError(400, 'BAD_LANGUAGE', 'unknown language');
+  await ctx.store.update('users', { id: user.id }, { language });
+  return { language };
+}
+export async function setProfileAvatar(ctx, user, avatar) {
+  if (avatar !== null && !AVATARS.includes(avatar)) throw new AppError(400, 'BAD_AVATAR', 'unknown avatar');
+  await ctx.store.update('users', { id: user.id }, { avatar });
+  return { avatar };
+}
+export async function setProfilePermissions(ctx, user, { notif, loc }) {
+  const ok = (v) => v === null || v === undefined || PERM_STATES.includes(v);
+  if (!ok(notif) || !ok(loc)) throw new AppError(400, 'BAD_PERMISSION', 'unknown permission answer');
+  const permissions = { notif: notif ?? null, loc: loc ?? null };
+  await ctx.store.update('users', { id: user.id }, { permissions });
+  return { permissions };
+}
 export async function profileOf(ctx, user) {
   const [cred, tg] = await Promise.all([ctx.store.get('credentials', { user_id: user.id }), ctx.store.get('tg_identities', { user_id: user.id })]);
-  return { accountId: user.public_id, username: user.username, status: user.status, ageConfirmed: !!user.age_confirmed_at, email: cred ? cred.email : null, emailVerified: !!(cred && cred.email_verified_at), telegramLinked: !!tg, telegramUsername: tg ? tg.username : null, hasPassword: !!(cred && cred.password_hash) };
+  return { accountId: user.public_id, username: user.username, language: user.language || null, avatar: user.avatar || null, permissions: user.permissions || {}, status: user.status, ageConfirmed: !!user.age_confirmed_at, email: cred ? cred.email : null, emailVerified: !!(cred && cred.email_verified_at), telegramLinked: !!tg, telegramUsername: tg ? tg.username : null, hasPassword: !!(cred && cred.password_hash) };
 }
 export async function authenticate(ctx, token, { allowRestricted = false } = {}) {
   if (!token) throw new AppError(401, 'UNAUTHENTICATED');
@@ -787,6 +885,37 @@ export async function login(ctx, { identifier, password, ip, geo }) {
   const s = await createSession(ctx, user.id, 'web');
   return { user: await profileOf(ctx, user), session: s };
 }
+// ---- Telegram account on the browser: email code, then a browser password. Same answer whether or not the account exists.
+export async function telegramAccountStart(ctx, { email, ip }) {
+  const e = normalizeEmail(email); if (!e) throw new AppError(400, 'BAD_EMAIL');
+  const cred = await ctx.store.get('credentials', { email: e });
+  const tg = cred ? await ctx.store.get('tg_identities', { user_id: cred.user_id }) : null;
+  if (!cred || !cred.email_verified_at || !tg) { await limit(ctx, ['tgacctfake', ip], 3600, 30); return {}; }
+  await issueCode(ctx, { purpose: 'tgacct', subject: e, userId: cred.user_id, to: e, ip });
+  return {};
+}
+export async function telegramAccountVerify(ctx, { email, code, ip }) {
+  const e = normalizeEmail(email); if (!e) throw new AppError(400, 'BAD_EMAIL');
+  const cred = await ctx.store.get('credentials', { email: e });
+  const row = await verifyCode(ctx, { purpose: 'tgacct', subject: e, code, ip });
+  if (!cred || cred.user_id !== row.user_id) throw new AppError(400, 'BAD_CODE');
+  await ctx.store.insert('codes', { purpose: 'tgacct_ok', subject: e, user_id: row.user_id, code_hash: sha256('ok:' + e), expires_at: addSec(ctx, 600), max_attempts: 1 });
+  return { verified: true };
+}
+export async function telegramAccountPassword(ctx, { email, password }) {
+  const e = normalizeEmail(email); if (!e) throw new AppError(400, 'BAD_EMAIL');
+  if (passwordProblem(password)) throw new AppError(400, 'WEAK_PASSWORD');
+  const ok = (await ctx.store.list('codes', { purpose: 'tgacct_ok', subject: e }, { order: 'id DESC', limit: 1 }))[0];
+  if (!ok || ok.used_at || new Date(ok.expires_at).getTime() <= ctx.now().getTime()) throw new AppError(400, 'VERIFY_FIRST', 'verify your email first');
+  const cred = await ctx.store.get('credentials', { email: e });
+  if (!cred || cred.user_id !== ok.user_id) throw new AppError(400, 'VERIFY_FIRST', 'verify your email first');
+  await ctx.store.update('credentials', { user_id: cred.user_id }, { password_hash: await hashPassword(password) });
+  await ctx.store.update('codes', { id: ok.id }, { used_at: nowD(ctx) });
+  const user = await ctx.store.get('users', { id: cred.user_id });
+  const s = await createSession(ctx, user.id, 'web');
+  await audit(ctx, { actorType: 'user', actorId: user.id, action: 'telegram_account_password_set' });
+  return { user: await profileOf(ctx, user), session: s };
+}
 export async function resetStart(ctx, { email, ip }) {
   const e = normalizeEmail(email); if (!e) throw new AppError(400, 'BAD_EMAIL');
   const cred = await ctx.store.get('credentials', { email: e });
@@ -869,6 +998,7 @@ export async function setUsername(ctx, user, raw) {
   catch (e) { if (e.code === 'DUPLICATE') throw new AppError(409, 'USERNAME_TAKEN'); throw e; }
   const fresh = await ctx.store.get('users', { id: user.id });
   await audit(ctx, { actorType: 'user', actorId: user.id, action: 'username_set' });
+  await alertAdmins(ctx, 'new_user', { username: name, userId: user.id });
   await onRegistered(ctx, fresh);
   return { username: name };
 }
@@ -1005,21 +1135,153 @@ export async function chartPoints(ctx, coin) {
   const v = { points: pts }; ctx.cache.set('chart:' + coin, { at: ctx.now().getTime(), v }); return v;
 }
 
+/* =============================== 16b. PROVIDER STATUS AND FAILOVER =============================== */
+// Paymos is primary and Plisio is backup. A provider that fails three times in a row is marked down.
+// Admin can suspend or restore either one. Plisio starts suspended because its server is down right now.
+const PROVIDER_DEFAULTS = { paymos: { state: 'active', failures: 0, last_error: null }, plisio: { state: 'suspended', failures: 0, last_error: null } };
+export async function getProviders(ctx) {
+  const row = await ctx.store.get('settings', { key: 'providers' });
+  const saved = row && row.value ? row.value : {};
+  const out = {};
+  for (const k of Object.keys(PROVIDER_DEFAULTS)) out[k] = { ...PROVIDER_DEFAULTS[k], ...(saved[k] || {}) };
+  return out;
+}
+async function saveProviders(ctx, p) {
+  const row = await ctx.store.get('settings', { key: 'providers' });
+  if (row) await ctx.store.update('settings', { key: 'providers' }, { value: p, updated_at: nowD(ctx) });
+  else await ctx.store.insert('settings', { key: 'providers', value: p, updated_at: nowD(ctx) });
+}
+export async function providerFailure(ctx, name, message) {
+  const p = await getProviders(ctx);
+  p[name].failures += 1; p[name].last_error = String(message).slice(0, 200);
+  let wentDown = false;
+  if (p[name].failures >= 3 && p[name].state === 'active') { p[name].state = 'down'; wentDown = true; }
+  await saveProviders(ctx, p);
+  if (wentDown) await alertAdmins(ctx, 'provider_down', { provider: name, error: p[name].last_error });
+}
+export async function providerSuccess(ctx, name) {
+  const p = await getProviders(ctx);
+  if (p[name].failures === 0 && p[name].state !== 'down') return;
+  p[name].failures = 0; p[name].last_error = null;
+  if (p[name].state === 'down') p[name].state = 'active';
+  await saveProviders(ctx, p);
+}
+export async function chooseDepositProvider(ctx) {
+  const p = await getProviders(ctx);
+  for (const name of providerOrder(p, { paymosConnected: !!ctx.cfg.paymosKey })) return name;   // Paymos first, Plisio backup
+  throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'deposits are temporarily unavailable');
+}
+export async function setProviderState(ctx, adminId, name, state) {
+  if (!PROVIDER_DEFAULTS[name]) throw new AppError(404, 'NOT_FOUND');
+  if (!['active', 'suspended'].includes(state)) throw new AppError(400, 'BAD_STATE');
+  if (state === 'active' && name === 'paymos' && !ctx.cfg.paymosKey) throw new AppError(409, 'PROVIDER_NOT_CONNECTED');
+  const p = await getProviders(ctx);
+  p[name].state = state; p[name].failures = 0; p[name].last_error = null;
+  await saveProviders(ctx, p);
+  await audit(ctx, { actorType: 'admin', actorId: adminId, action: 'provider_state', targetType: 'provider', targetId: name, details: { state } });
+  await alertAdmins(ctx, 'provider_state_changed', { provider: name, state });
+  return { ok: true, providers: await getProviders(ctx) };
+}
+
 /* =============================== 17. PLISIO DEPOSITS (mainnet USDT only) =============================== */
-export const NETWORKS = { TRC20: { cid: 'USDT_TRX', re: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ }, ERC20: { cid: 'USDT', re: /^0x[a-fA-F0-9]{40}$/ }, BEP20: { cid: 'USDT_BSC', re: /^0x[a-fA-F0-9]{40}$/ }, TON: { cid: 'USDT_TON', re: /^(?:[EUk0]Q[A-Za-z0-9_+/-]{46}|-?[01]:[a-fA-F0-9]{64})$/ } };
+export const NETWORKS = { TRC20: { cid: 'USDT_TRX', re: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ }, ERC20: { cid: 'USDT', re: /^0x[a-fA-F0-9]{40}$/ }, BEP20: { cid: 'USDT_BSC', re: /^0x[a-fA-F0-9]{40}$/ }, TON: { cid: 'USDT_TON', re: /^(?:[EUk0]Q[A-Za-z0-9_+/-]{46}|-?[01]:[a-fA-F0-9]{64})$/ }, SOL: { cid: 'SOL_USDT', re: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/ } };
 const networkOfCid = (cid) => Object.keys(NETWORKS).find((n) => NETWORKS[n].cid === cid) || null;
 async function plisioGet(ctx, path, params = {}) {
   const url = new URL('https://api.plisio.net/api/v1' + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set('api_key', ctx.cfg.plisioKey);
   let j;
-  try { j = await getJson(ctx, url.toString(), 12000); } catch (e) { throw new AppError(502, 'PLISIO_UNREACHABLE', 'payment provider unreachable'); }   // never log the URL: it contains the key
-  if (!j || j.status !== 'success') throw new AppError(502, 'PLISIO_ERROR', 'payment provider error');
+  try { j = await getJson(ctx, url.toString(), 12000); } catch (e) { await providerFailure(ctx, 'plisio', 'unreachable'); throw new AppError(502, 'PLISIO_UNREACHABLE', 'payment provider unreachable'); }   // never log the URL: it contains the key
+  if (!j || j.status !== 'success') { await providerFailure(ctx, 'plisio', 'error'); throw new AppError(502, 'PLISIO_ERROR', 'payment provider error'); }
+  await providerSuccess(ctx, 'plisio');
   return j.data;
+}
+// ---- Paymos calls (signed) and the deposit flow.
+async function paymosCall(ctx, method, path, params = {}, body = undefined) {
+  const { cfg } = ctx;
+  if (!cfg.paymosKey || !cfg.paymosSecret) throw new AppError(503, 'PROVIDER_NOT_CONNECTED', 'deposit provider not connected yet');
+  const query = Object.keys(params).length ? '?' + new URLSearchParams(params).toString() : '';
+  const bodyStr = body === undefined ? '' : JSON.stringify(body);
+  const ts = String(Math.floor(ctx.now().getTime() / 1000));
+  const headers = { Accept: 'application/json', ...paymosAuthHeaders({ apiKey: cfg.paymosKey, apiSecret: cfg.paymosSecret, timestamp: ts, method, path, query, body: bodyStr }) };
+  if (bodyStr) headers['Content-Type'] = 'application/json';
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 15000);
+  let r; let j;
+  try { r = await fetch('https://api.paymos.io' + path + query, { method, headers, body: bodyStr || undefined, signal: ac.signal }); j = await r.json().catch(() => ({})); }
+  catch { throw new AppError(502, 'PAYMOS_ERROR', 'deposit provider did not answer'); }
+  finally { clearTimeout(timer); }
+  if (!r.ok) throw new AppError(502, 'PAYMOS_ERROR', 'deposit provider refused the request');
+  return j;
+}
+// One payment channel per customer (external_id = bc<user id>). Its usable rails become the customer's addresses.
+const paymosMode = (cfg) => (cfg.paymosIsTest ? 'test' : 'live');
+async function ensurePaymosChannel(ctx, user) {
+  const ch = await paymosCall(ctx, 'POST', '/v1/payment-channels', {}, { project_id: ctx.cfg.paymosProjectId, external_id: `bc${user.id}` });
+  const rails = paymosUsableRails(ch);
+  if (!rails.length) throw new AppError(503, 'ADDRESS_PENDING', 'deposit address is not ready yet');
+  const mode = paymosMode(ctx.cfg);
+  await ctx.store.tx(async (tx) => {
+    await tx.get('users', { id: user.id }, { lock: true });
+    for (const r of rails) {
+      const psys = `paymos:${mode}:${NETWORKS[r.network].cid}`;
+      const have = await tx.get('deposit_addresses', { user_id: user.id, network: r.network });
+      if (have && String(have.psys_cid).startsWith(`paymos:${mode}:`)) continue;
+      if (have) await tx.update('deposit_addresses', { id: have.id }, { psys_cid: psys, address: r.address, uid: String(ch.id || '') });
+      else await tx.insert('deposit_addresses', { user_id: user.id, network: r.network, psys_cid: psys, address: r.address, uid: String(ch.id || '') });
+    }
+  });
+}
+async function paymosDepositAddress(ctx, user, network) {
+  const mode = paymosMode(ctx.cfg);
+  let a = await ctx.store.get('deposit_addresses', { user_id: user.id, network });
+  if (!a || !String(a.psys_cid).startsWith(`paymos:${mode}:`)) { await limit(ctx, ['depaddr', user.id], 3600, 12); await ensurePaymosChannel(ctx, user); a = await ctx.store.get('deposit_addresses', { user_id: user.id, network }); }
+  if (!a) throw new AppError(503, 'ADDRESS_PENDING', 'deposit address is not ready yet');
+  const deps = await ctx.store.list('deposits', { user_id: user.id, network }, { order: 'id DESC', limit: 10 });
+  return { network, currency: 'USDT', address: a.address, deposits: deps.map((d) => ({ amount: d.amount_credited ? fmt(dec(d.amount_credited)) : d.amount_sent ? fmt(dec(d.amount_sent)) : null, status: d.status === 'credited' ? 'credited' : 'pending' })) };
+}
+// Credits one Paymos deposit exactly once (keyed on the Paymos deposit id). Anything unclear goes to review.
+export async function creditPaymosDeposit(ctx, dep) {
+  const d = paymosDepositDecision(dep, ctx.cfg);
+  if (d.action === 'ignore') return { outcome: `ignored_${d.reason}` };
+  if (d.action === 'review') { await alertAdmins(ctx, 'deposit_needs_review', { txnId: String(dep && dep.id), reason: d.reason }); return { outcome: 'needs_review' }; }
+  const addr = await ctx.store.get('deposit_addresses', { user_id: d.userId, network: d.network });
+  if (!addr) { await alertAdmins(ctx, 'deposit_needs_review', { txnId: String(dep.id), reason: 'no_address_for_user' }); return { outcome: 'needs_review' }; }
+  const txnId = `paymos:${dep.id}`;
+  let row = await ctx.store.get('deposits', { txn_id: txnId });
+  if (!row) {
+    try { row = await ctx.store.insert('deposits', { user_id: d.userId, network: d.network, txn_id: txnId, psys_cid: 'paymos', amount_sent: fmt(d.amount), status: 'pending', provider_status: 'confirmed' }); }
+    catch (e) { if (e.code !== 'DUPLICATE') throw e; row = await ctx.store.get('deposits', { txn_id: txnId }); }
+  }
+  if (row.user_id !== d.userId) return { outcome: 'user_mismatch' };
+  if (row.status === 'credited') return { outcome: 'duplicate' };
+  await ctx.store.tx(async (tx) => {
+    const claimed = await tx.update('deposits', { id: row.id, credited_at: null }, { status: 'credited', credited_at: nowD(ctx), amount_credited: fmt(d.amount), provider_status: 'confirmed' });
+    if (claimed !== 1) return;
+    const j = await tx.postJournal({ kind: 'deposit', idempotencyKey: `deposit:${txnId}`, entries: [SYS('external', 'clearing', 'USDT', neg(d.amount)), U(d.userId, 'deposit', 'USDT', d.amount)], meta: { txn: txnId, network: d.network } });
+    await tx.update('deposits', { id: row.id }, { journal_id: j.journalId });
+  });
+  await notify(ctx, { userId: d.userId, kind: 'deposit_credited', payload: { amount: fmt(d.amount) } });
+  await alertAdmins(ctx, 'new_deposit', { amount: fmt(d.amount), network: d.network, userId: d.userId });
+  return { outcome: 'credited' };
+}
+// Reads Paymos's deposit feed page by page. Safe to repeat: each deposit is credited only once.
+export async function paymosFeedSweep(ctx) {
+  let cursor = null; let pages = 0; let credited = 0;
+  do {
+    const params = { limit: '100' };
+    if (cursor) params.cursor = cursor;
+    const page = await paymosCall(ctx, 'GET', '/v1/payment-channel-deposits', params);
+    const items = Array.isArray(page.items) ? page.items : [];
+    for (const dep of items) { if ((await creditPaymosDeposit(ctx, dep)).outcome === 'credited') credited++; }
+    cursor = items.length && page.next_cursor ? page.next_cursor : null;
+    pages++;
+  } while (cursor && pages < 20);
+  return { pages, credited };
 }
 export async function getDepositAddress(ctx, user, network) {
   if (!NETWORKS[network]) throw new AppError(400, 'BAD_NETWORK');
   if (!user.username) throw new AppError(403, 'REGISTER_FIRST');
+  if ((await chooseDepositProvider(ctx)) === 'paymos') return paymosDepositAddress(ctx, user, network);
   const cfg = NETWORKS[network];
   if (!ctx.cfg.plisioAllowed.includes(cfg.cid)) throw new AppError(503, 'NETWORK_DISABLED');
   let a = await ctx.store.get('deposit_addresses', { user_id: user.id, network });
@@ -1029,6 +1291,8 @@ export async function getDepositAddress(ctx, user, network) {
       await tx.get('users', { id: user.id }, { lock: true });                       // one address creation per user at a time
       const again = await tx.get('deposit_addresses', { user_id: user.id, network });
       if (again) return again;
+      const provider = await chooseDepositProvider(ctx);
+      if (provider !== 'plisio') throw new AppError(503, 'PROVIDER_NOT_CONNECTED', 'deposit provider not connected yet');
       const uid = `bc${user.id}`;
       const data = await plisioGet(ctx, '/shops/deposit/new', { psys_cid: cfg.cid, uid });
       const address = String(data && data.hash || '').trim();
@@ -1101,76 +1365,164 @@ export async function reconcileDeposits(ctx) {
   return { checked: rows.length, credited };
 }
 
+
 /* =============================== 18. BUYING BTC / ETH / SOL (internal records, no fee) =============================== */
 const qtyOf = (usdt, price) => floorTo8(divDec(usdt, price));
-export async function createQuote(ctx, user, { coin, amountUsdt }) {
-  if (!COINS.includes(coin)) throw new AppError(400, 'BAD_COIN');
-  if (!user.username) throw new AppError(403, 'REGISTER_FIRST');
-  if (await isPaused(ctx, 'purchases_paused')) throw new AppError(503, 'PURCHASES_PAUSED');
-  const amt = decOrNull(amountUsdt);
-  if (amt == null || amt < dec(ctx.cfg.minPurchaseUsdt) || amt > dec('1000000')) throw new AppError(400, 'BAD_AMOUNT');
-  await limit(ctx, ['quote', user.id], 60, 20);
-  const p = await spotPrice(ctx, coin);
-  const qty = qtyOf(amt, p.price);
-  if (qty <= 0n) throw new AppError(400, 'BAD_AMOUNT');
-  const snap = await savePrice(ctx, { symbol: coin, price: p.price, sources: p.sources, ts: ctx.now(), purpose: 'quote' });
-  const q = await ctx.store.insert('quotes', { public_id: randId('Q', 14), user_id: user.id, coin, usdt_amount: fmt(amt), price: fmt(p.price), qty: fmt(qty), expires_at: addSec(ctx, ctx.cfg.quoteTtlSeconds) });
-  return { quoteId: q.public_id, estimatedAmount: fmt(qty), fee: '0', feeAsset: 'USDT', expiresAt: q.expires_at, priceSnapshot: snap.id };
-}
-export async function executeQuote(ctx, user, { quoteId }) {
-  if (await isPaused(ctx, 'purchases_paused')) throw new AppError(503, 'PURCHASES_PAUSED');
-  const res = await ctx.store.tx(async (tx) => {
-    const q = await tx.get('quotes', { public_id: String(quoteId || ''), user_id: user.id }, { lock: true });
-    if (!q) throw new AppError(404, 'QUOTE_NOT_FOUND');
-    const done = await tx.get('purchases', { quote_id: q.id });
-    if (done) return { completed: true, duplicate: true, coin: q.coin, qty: fmt(dec(done.qty)) };      // a retry of the same purchase: no second charge
-    if (q.status !== 'open') throw new AppError(409, 'QUOTE_USED');
-    if (new Date(q.expires_at).getTime() <= ctx.now().getTime()) { await tx.update('quotes', { id: q.id }, { status: 'expired' }); return { expired: true }; }
-    if ((await tx.update('quotes', { id: q.id, status: 'open' }, { status: 'used' })) !== 1) throw new AppError(409, 'QUOTE_USED');
-    const usdt = dec(q.usdt_amount); const qty = dec(q.qty);
-    const j = await tx.postJournal({ kind: 'purchase', idempotencyKey: `buy:${q.id}`, entries: [U(user.id, 'deposit', 'USDT', neg(usdt)), SYS('purchases', 'pool', 'USDT', usdt), U(user.id, 'holding', q.coin, qty), SYS('holdings', 'liability', q.coin, neg(qty))], meta: { quote: q.public_id } });
-    await tx.insert('purchases', { user_id: user.id, quote_id: q.id, coin: q.coin, usdt_amount: q.usdt_amount, qty: q.qty, price: q.price, journal_id: j.journalId });
-    return { completed: true, coin: q.coin, qty: fmt(qty), usdt: fmt(usdt) };
-  });
-  if (res.expired) throw new AppError(410, 'QUOTE_EXPIRED');
-  if (!res.duplicate) await notify(ctx, { userId: user.id, kind: 'purchase_done', payload: { qty: res.qty, coin: res.coin } });
-  return res;
-}
 
 /* =============================== 19. SEVEN-DAY BETS AND SETTLEMENT =============================== */
 // Total payouts INCLUDING the stake, exactly as shown in the approved frontend.
 export const BET_PAYOUTS = { BTC: { 500: 3000, 1000: 6000, 2000: 12000, 3000: 18000 }, ETH: { 500: 2500, 1000: 5000, 2000: 10000, 3000: 15000 }, SOL: { 500: 1500, 1000: 3000, 2000: 6000, 3000: 9000 } };
+// A bet lasts a whole number of days from the moment it is placed: 1 day = 24 hours, 7 days = 168 hours.
+// Days outside 1 to 7 are refused. The customer chooses the duration; the default is 7 only if none is sent.
+export function betSeconds(durationDays) {
+  const days = durationDays == null ? 7 : Number(durationDays);
+  if (!Number.isInteger(days) || days < 1 || days > 7) throw new AppError(400, 'BAD_DURATION');
+  return days * 86400;
+}
+// The bet confirmation message states the chosen duration (not a fixed 7 days).
+export function betPlacedMessage({ coin, prediction, stake, days }) {
+  const d = Number(days) || 7;
+  return `Bet accepted: ${coin} ${prediction}, stake ${stake} USDT. Result in ${d} ${d === 1 ? 'day' : 'days'}.`;
+}
+// Deposit providers in the order the server tries them: Paymos is primary, Plisio is the backup.
+// A provider is used only when it is active; Paymos is used only when its key is connected.
+export function providerOrder(states, { paymosConnected }) {
+  return ['paymos', 'plisio'].filter((n) => states && states[n] && states[n].state === 'active' && (n !== 'paymos' || paymosConnected));
+}
+// ---- Paymos (primary deposit provider): request signing and webhook check.
+// Verified against Paymos's published test vectors (conformance/contract.json).
+export function paymosCanonical({ timestamp, method, path, query = '', body = '' }) {
+  const bodyHash = body === '' ? '' : crypto.createHash('sha256').update(body).digest('hex');
+  return [String(timestamp), String(method).toUpperCase(), path, query, bodyHash].join('\n');
+}
+export function paymosAuthHeaders({ apiKey, apiSecret, timestamp, method, path, query = '', body = '' }) {
+  const sig = crypto.createHmac('sha256', apiSecret).update(paymosCanonical({ timestamp, method, path, query, body })).digest('base64');
+  return { 'X-Request-Timestamp': String(timestamp), Authorization: `HMAC-SHA256 ${apiKey}:${sig}` };
+}
+// Header: "t=<unix seconds>,v1=<hex>" (more than one v1 is allowed while a secret is rotated).
+// The signed text is "<t>.<raw body>". The check fails for a bad signature or a timestamp outside the tolerance.
+export function verifyPaymosWebhook({ secret, header, rawBody, nowSec, toleranceSec = 300 }) {
+  const parts = String(header || '').split(',').map((s) => s.trim());
+  const t = (parts.find((p) => p.startsWith('t=')) || '').slice(2);
+  const v1 = parts.filter((p) => p.startsWith('v1=')).map((p) => p.slice(3));
+  if (!/^\d+$/.test(t) || v1.length === 0) return false;
+  if (Math.abs(Number(nowSec) - Number(t)) > toleranceSec) return false;
+  const expect = Buffer.from(crypto.createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex'), 'hex');
+  return v1.some((hx) => { const b = Buffer.from(hx, 'hex'); return b.length === expect.length && crypto.timingSafeEqual(b, expect); });
+}
+
+// ---- Live price rules (used by swaps, bet start and bet settlement).
+// A price at one moment is the median of the sources that answered. No source = no price.
+export function medianPrice(values) {
+  const v = values.map((x) => dec(x)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (v.length === 0) throw new AppError(503, 'PRICE_UNAVAILABLE', 'price unavailable');
+  const m = Math.floor(v.length / 2);
+  return fmt(v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2n);
+}
+// A price is fresh only if it is recent. A future timestamp (beyond a small allowance) is also refused.
+export function priceIsFresh(tsMs, nowMs, maxAgeMs = 120000) {
+  return nowMs - tsMs <= maxAgeMs && tsMs <= nowMs + 5000;
+}
+// Swap fee: 1 percent of the value, taken before converting.
+export const SWAP_FEE_BPS = 100n;
+// Amount received = amount x from-price (USD) x (1 - fee) / to-price (USD). All integer maths, rounded down.
+export function swapOutput({ amount, fromPriceUsd, toPriceUsd }) {
+  const a = dec(amount), pf = dec(fromPriceUsd), pt = dec(toPriceUsd);
+  if (a <= 0n || pf <= 0n || pt <= 0n) throw new AppError(400, 'BAD_AMOUNT', 'invalid amount');
+  const usd = mulDec(a, pf);
+  const net = usd - (usd * SWAP_FEE_BPS) / 10000n;
+  return fmt(mulDiv(net, ONE, pt));
+}
+// ---- Paymos deposits: rules (pure, tested). Paymos is the primary deposit provider.
+export function normalizePaymosNetwork(name) {
+  const k = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (['tron', 'trc20', 'trx', 'tronnetwork'].includes(k)) return 'TRC20';
+  if (['ethereum', 'eth', 'erc20', 'ethereumnetwork'].includes(k)) return 'ERC20';
+  if (['bsc', 'bnb', 'bnbsmartchain', 'bep20'].includes(k)) return 'BEP20';
+  if (k === 'ton') return 'TON';
+  if (['solana', 'sol'].includes(k)) return 'SOL';
+  return null;
+}
+// Only USDT rails, only the five networks we know, and only rails that already have an address.
+export function paymosUsableRails(channel) {
+  const out = [];
+  for (const r of (channel && channel.networks) || []) {
+    const net = normalizePaymosNetwork(r.network);
+    const addr = String(r.address || '').trim();
+    const usdt = !Array.isArray(r.tokens) || r.tokens.some((t) => String(t.symbol || '').toUpperCase() === 'USDT');
+    if (net && addr && usdt && NETWORKS[net] && NETWORKS[net].re.test(addr)) out.push({ network: net, address: addr });
+  }
+  return out;
+}
+// Credit only a final, confirmed deposit on our project and our mode, with an amount, for a customer we know.
+export function paymosDepositDecision(dep, cfg) {
+  if (!dep || typeof dep !== 'object') return { action: 'ignore', reason: 'no_data' };
+  if (dep.is_final !== true || String(dep.status || '') !== 'confirmed') return { action: 'ignore', reason: 'not_final' };
+  if (!cfg.paymosProjectId || dep.project_id !== cfg.paymosProjectId) return { action: 'review', reason: 'project_mismatch' };
+  if (typeof dep.is_test !== 'boolean' || dep.is_test !== Boolean(cfg.paymosIsTest)) return { action: 'review', reason: 'mode_mismatch' };
+  const net = normalizePaymosNetwork(dep.network);
+  if (!net) return { action: 'review', reason: 'unknown_network' };
+  const amount = decOrNull(dep.net);
+  if (amount == null || amount <= 0n) return { action: 'review', reason: 'no_amount' };
+  const m = /^bc(\d+)$/.exec(String(dep.payment_channel_external_id || ''));
+  if (!m) return { action: 'review', reason: 'no_user' };
+  return { action: 'credit', userId: Number(m[1]), network: net, amount, reason: 'ok' };
+}
 export function betOutcome(startStr, finalStr) {          // exact integer maths, never rounded: +/-1% band is inclusive for STEADY
   const s = dec(startStr); const f = dec(finalStr); const d = f - s;
   if (d * 100n > s) return 'UP';
   if (-d * 100n > s) return 'DROP';
   return 'STEADY';
 }
-export async function placeBet(ctx, user, { coin, prediction, stake, idemKey }) {
+// Phase 1 bet rules.
+// Stakes 50-490 USDT: a win pays a share of the stake (BTC 50%, ETH 35%, SOL 25%); a loss returns nothing.
+// Stakes 500-3000 USDT: the approved fixed payout table; a loss returns 50% for the first three losses per user.
+export const LOW_STAKE_SHARE = { BTC: '0.5', ETH: '0.35', SOL: '0.25' };
+export const HIGH_STAKE_MULTIPLE = { BTC: 6, ETH: 5, SOL: 3 };
+const STAKE_MIN = dec('50'), STAKE_MAX = dec('3000'), HIGH_STAKE_FROM = dec('500'), REFUND_LIMIT = 3;
+export function betPayoutFor(coin, stakeStr) {
+  const s = decOrNull(String(stakeStr));
+  if (s == null || s < STAKE_MIN || s > STAKE_MAX) return null;
+  if (s < HIGH_STAKE_FROM) return mulDec(s, dec(LOW_STAKE_SHARE[coin]));
+  const whole = s / ONE;
+  if (whole * ONE !== s) return null;                      // high stakes must be whole USDT
+  const multiple = HIGH_STAKE_MULTIPLE[coin];              // BTC 6x, ETH 5x, SOL 3x of the stake
+  return multiple ? dec(String(Number(whole) * multiple)) : null;
+}
+export async function placeBet(ctx, user, { coin, prediction, stake, durationDays, idemKey }) {
   if (!user.username) throw new AppError(403, 'REGISTER_FIRST');
   if (!user.age_confirmed_at) throw new AppError(403, 'AGE_NOT_CONFIRMED');
   if (!COINS.includes(coin) || !['UP', 'DROP', 'STEADY'].includes(prediction)) throw new AppError(400, 'BAD_BET');
-  const st = Number(stake); const total = BET_PAYOUTS[coin][st];
+  const days = durationDays == null ? 7 : Number(durationDays);
+  const durationSeconds = betSeconds(days);
+  const stakeDec = decOrNull(String(stake));
+  const total = stakeDec == null ? null : betPayoutFor(coin, String(stake));
   if (!total) throw new AppError(400, 'BAD_STAKE');
+  const stakeStr = fmt(stakeDec);
   const key = String(idemKey || '').slice(0, 100) || newToken(12);
   const prior = await ctx.store.get('bets', { user_id: user.id, idem_key: key });
   if (prior) return { accepted: true, duplicate: true, bet: betView(prior) };
-  if (await isPaused(ctx, 'bets_paused')) throw new AppError(503, 'BETS_PAUSED');
+  if (await isPaused(ctx, 'predict_paused')) throw new AppError(503, 'BETS_PAUSED');
   await limit(ctx, ['bet', user.id], 60, 20);
   const p = await spotPrice(ctx, coin);
   await savePrice(ctx, { symbol: coin, price: p.price, sources: p.sources, ts: ctx.now(), purpose: 'bet_start' });
   const bet = await ctx.store.tx(async (tx) => {
-    const b = await tx.insert('bets', { public_id: randId('B', 12), user_id: user.id, idem_key: key, coin, prediction, stake: String(st), payout_total: String(total), start_price: fmt(p.price), start_source: p.sources.join('+'), start_ts: nowD(ctx), settles_at: addSec(ctx, ctx.cfg.betDays * 86400) });
-    const j = await tx.postJournal({ kind: 'bet_stake', idempotencyKey: `bet-stake:${b.id}`, entries: [U(user.id, 'deposit', 'USDT', neg(String(st))), SYS('bets', 'pool', 'USDT', String(st))], meta: { bet: b.public_id } });
+    const b = await tx.insert('bets', { public_id: randId('B', 12), user_id: user.id, idem_key: key, coin, prediction, stake: stakeStr, payout_total: fmt(total), start_price: fmt(p.price), start_source: p.sources.join('+'), start_ts: nowD(ctx), settles_at: addSec(ctx, durationSeconds) });
+    const j = await tx.postJournal({ kind: 'bet_stake', idempotencyKey: `bet-stake:${b.id}`, entries: [U(user.id, 'deposit', 'USDT', neg(stakeStr)), SYS('bets', 'pool', 'USDT', stakeStr)], meta: { bet: b.public_id, days } });
     await tx.update('bets', { id: b.id }, { stake_journal_id: j.journalId });
     return b;
   });
-  await notify(ctx, { userId: user.id, kind: 'bet_placed', payload: { coin, prediction, stake: String(st) } });
+  await notify(ctx, { userId: user.id, kind: 'bet_placed', payload: { coin, prediction, stake: stakeStr, days } });
+  await alertAdmins(ctx, 'new_prediction', { coin, prediction, stake: stakeStr, days, userId: user.id });
   return { accepted: true, bet: betView(bet) };
 }
 export function betView(b) {
   return { id: b.public_id, coin: b.coin, prediction: b.prediction, stake: fmt(dec(b.stake)), payout: fmt(dec(b.payout_total)), startPrice: fmt(dec(b.start_price)), finalPrice: b.final_price ? fmt(dec(b.final_price)) : null, settlesAt: b.settles_at,
     status: b.status === 'open' ? 'pending' : b.status === 'void' ? 'cancelled' : (b.result === b.prediction ? 'won' : 'lost'), result: b.result, createdAt: b.created_at };
+}
+async function refundedLossesBefore(tx, bet) {
+  const mine = await tx.list('bets', { user_id: bet.user_id, status: 'settled' }, { order: 'id ASC', limit: 1000 });
+  return mine.filter((b) => Number(b.id) < Number(bet.id) && b.result !== b.prediction && dec(b.stake) >= HIGH_STAKE_FROM).length;
 }
 async function settleBet(ctx, bet) {
   const settleMs = new Date(bet.settles_at).getTime();
@@ -1185,8 +1537,16 @@ async function settleBet(ctx, bet) {
     if ((await tx.update('bets', { id: bet.id, status: 'open' }, { status: voidIt ? 'void' : 'settled', result, final_price: fp ? fmt(fp.price) : null, final_source: fp ? fp.sources.join('+') : null, final_ts: new Date(settleMs), settled_at: nowD(ctx) })) !== 1) return null;   // already settled by someone else
     let entries; let kind; let info;
     if (voidIt) { kind = 'bet_void'; entries = [SYS('bets', 'pool', 'USDT', neg(stake)), U(bet.user_id, 'earnings', 'USDT', stake)]; info = { kind: 'bet_void', payload: { stake: fmt(stake) } }; }
-    else if (won) { const payout = dec(bet.payout_total); kind = 'bet_win'; entries = [SYS('bets', 'pool', 'USDT', neg(stake)), SYS('house', 'pnl', 'USDT', neg(payout - stake)), U(bet.user_id, 'earnings', 'USDT', payout)]; info = { kind: 'bet_won', payload: { payout: fmt(payout) } }; }
-    else { const back = stake / 2n; kind = 'bet_loss'; entries = [SYS('bets', 'pool', 'USDT', neg(stake)), U(bet.user_id, 'earnings', 'USDT', back), SYS('house', 'pnl', 'USDT', stake - back)]; info = { kind: 'bet_lost', payload: { returned: fmt(back) } }; }
+    else if (won) { const payout = dec(bet.payout_total); kind = 'bet_win'; entries = [SYS('bets', 'pool', 'USDT', neg(stake)), SYS('house', 'pnl', 'USDT', neg(payout - stake)), U(bet.user_id, 'earnings', 'USDT', payout)]; info = { kind: 'bet_win', payload: { payout: fmt(payout) } }; }
+    else {
+      const prior = await refundedLossesBefore(tx, bet);
+      const back = (stake >= HIGH_STAKE_FROM && prior < REFUND_LIMIT) ? stake / 2n : 0n;
+      kind = 'bet_loss';
+      entries = [SYS('bets', 'pool', 'USDT', neg(stake))];
+      if (back > 0n) entries.push(U(bet.user_id, 'earnings', 'USDT', back));
+      entries.push(SYS('house', 'pnl', 'USDT', stake - back));
+      info = { kind: 'bet_lost', payload: { returned: fmt(back) } };
+    }
     const j = await tx.postJournal({ kind, idempotencyKey: `bet-settle:${bet.id}`, entries, meta: { bet: bet.public_id, result } });
     await tx.update('bets', { id: bet.id }, { settle_journal_id: j.journalId });
     return info;
@@ -1223,27 +1583,31 @@ export async function createWithdrawal(ctx, user, { asset, network, amount, addr
   if (!amt || amt <= 0n) throw new AppError(400, 'BAD_AMOUNT');
   const key = String(idemKey || '').slice(0, 100) || newToken(12);
   const prior = await ctx.store.get('withdrawals', { user_id: user.id, idem_key: key });
-  if (prior) return { accepted: true, duplicate: true, request: wdView(prior) };
+  if (prior) return { accepted: true, duplicate: true, qualifies: false, request: wdView(prior) };
   if (await isPaused(ctx, 'withdrawals_paused')) throw new AppError(503, 'WITHDRAWALS_PAUSED');
   const price = asset === 'USDT' ? ONE : (await spotPrice(ctx, asset)).price;
   const usd = mulDec(amt, price);
-  if (usd < dec(String(ctx.cfg.minWithdrawUsdt))) throw new AppError(400, 'BELOW_MINIMUM');
-  if ((await qualifyingCount(ctx, user.id)) < ctx.cfg.requiredReferrals) throw new AppError(403, 'NOT_ENOUGH_REFERRALS');
+  const qualifies = usd >= dec(String(ctx.cfg.minWithdrawUsdt)) && (await qualifyingCount(ctx, user.id)) >= ctx.cfg.requiredReferrals;
   const w = await ctx.store.tx(async (tx) => {
     let row;
     try { row = await tx.insert('withdrawals', { public_id: randId('W', 12), user_id: user.id, idem_key: key, asset, network: net, amount: fmt(amt), usd_value: fmt(usd), address: addr }); }
     catch (e) { if (e.code === 'DUPLICATE') throw new AppError(409, 'WITHDRAWAL_PENDING'); throw e; }       // one open request per balance
-    const j = await tx.postJournal({ kind: 'withdrawal_hold', idempotencyKey: `wd-hold:${row.id}`, entries: [U(user.id, srcBucket(asset), asset, neg(amt)), U(user.id, 'reserved', asset, amt)], meta: { wd: row.public_id } });
+    const j = await tx.postJournal({ kind: 'withdrawal_hold', idempotencyKey: `wd-hold:${row.id}`, entries: [U(user.id, srcBucket(asset), asset, neg(amt)), U(user.id, 'reserved', asset, amt)], meta: { wd: row.public_id, qualifies } });
     await tx.update('withdrawals', { id: row.id }, { hold_journal_id: j.journalId });
     return row;
   });
   await notify(ctx, { userId: user.id, kind: 'withdrawal_submitted', payload: { amount: fmt(amt), asset } });
-  await alertAdmins(ctx, 'new_withdrawal', { id: w.public_id, asset, amount: fmt(amt), usd: fmt(usd) });
-  return { accepted: true, request: wdView(w) };
+  await alertAdmins(ctx, 'new_withdrawal', { id: w.public_id, asset, amount: fmt(amt), usd: fmt(usd), qualifies });
+  return { accepted: true, qualifies, code: qualifies ? null : 'NOT_QUALIFIED', request: wdView(w) };
 }
 async function releaseWithdrawal(ctx, tx, w, kind) {
   const amt = dec(w.amount);
   return tx.postJournal({ kind, idempotencyKey: `wd-release:${w.id}`, entries: [U(w.user_id, 'reserved', w.asset, neg(amt)), U(w.user_id, srcBucket(w.asset), w.asset, amt)], meta: { wd: w.public_id } });
+}
+// The customer's own withdrawal requests, newest first. A pending request can be cancelled.
+export async function listMyWithdrawals(ctx, user) {
+  const rows = await ctx.store.list('withdrawals', { user_id: user.id }, { order: 'id DESC', limit: 50 });
+  return { items: rows.map((w) => ({ ...wdView(w), canCancel: w.status === 'pending' })) };
 }
 export async function cancelWithdrawal(ctx, user, publicId) {
   const w = await ctx.store.tx(async (tx) => {
@@ -1253,14 +1617,121 @@ export async function cancelWithdrawal(ctx, user, publicId) {
     const j = await releaseWithdrawal(ctx, tx, row, 'withdrawal_release'); await tx.update('withdrawals', { id: row.id }, { final_journal_id: j.journalId });
     return row;
   });
+  await notify(ctx, { userId: user.id, kind: 'withdrawal_cancelled', payload: { amount: fmt(dec(w.amount)), asset: w.asset } });
   return { cancelled: true, request: wdView({ ...w, status: 'cancelled' }) };
 }
-export async function adminDecideWithdrawal(ctx, adminId, publicId, action, { reason, txnHash } = {}) {
+// ---- Manual payouts: the chain check. Paid is set only when the transaction on the blockchain matches the withdrawal.
+// Pure matching: a transfer must go to the exact address, in the exact asset, for the exact amount.
+// Settlement of a withdrawal: the amount sent comes out of the reserved balance; the rest goes back to the available balance.
+export const AUTO_CHECKED_NETWORKS = ['SOL', 'BTC'];
+export function settleAmounts(requested, sent, { rewardReason = '' } = {}) {
+  const r = dec(String(requested)); const s = dec(String(sent));
+  if (s <= 0n) throw new AppError(400, 'BAD_AMOUNT', 'the amount sent must be more than zero');
+  if (s > r && !String(rewardReason).trim()) throw new AppError(400, 'REWARD_REASON_REQUIRED', 'a reward needs a reason');
+  if (s > r) return { sent: fmt(s), remainder: '0', reward: fmt(s - r), full: false, rewarded: true };
+  return { sent: fmt(s), remainder: fmt(r - s), reward: '0', full: s === r, rewarded: false };
+}
+export function matchPayout({ transfers, address, asset, amount }) {
+  const want = dec(String(amount));
+  for (const t of transfers || []) {
+    if (t.to === address && t.asset === asset && dec(String(t.amount)) === want) return { ok: true, reason: 'matched' };
+  }
+  return { ok: false, reason: 'no matching transfer to the recipient address' };
+}
+// Solana (USDT token and native SOL): reads the transaction from the public RPC.
+export function parseSolanaTransfers(tx, usdtMint = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB') {
+  const out = [];
+  const meta = tx && tx.meta; if (!meta || meta.err) return out;
+  const keys = ((tx.transaction && tx.transaction.message && tx.transaction.message.accountKeys) || []).map((k) => (typeof k === 'string' ? k : k.pubkey));
+  (meta.postBalances || []).forEach((post, i) => {
+    const diff = BigInt(post) - BigInt(meta.preBalances[i] || 0);
+    if (diff > 0n && keys[i]) out.push({ to: keys[i], asset: 'SOL', amount: rawToDecimal(diff, 9) });
+  });
+  const pre = new Map(); for (const b of meta.preTokenBalances || []) pre.set(`${b.owner}|${b.mint}`, BigInt(b.uiTokenAmount.amount));
+  for (const b of meta.postTokenBalances || []) {
+    const before = pre.get(`${b.owner}|${b.mint}`) || 0n; const delta = BigInt(b.uiTokenAmount.amount) - before;
+    if (delta > 0n && b.mint === usdtMint) out.push({ to: b.owner, asset: 'USDT', amount: rawToDecimal(delta, b.uiTokenAmount.decimals) });
+  }
+  return out;
+}
+export function rawToDecimal(raw, decimals) {
+  const s = raw.toString().padStart(Number(decimals) + 1, '0');
+  const i = s.slice(0, s.length - Number(decimals)); const f = s.slice(s.length - Number(decimals)).replace(/0+$/, '');
+  return f ? `${i}.${f}` : i;
+}
+// Bitcoin: reads the transaction from the public explorer API.
+export function parseBtcTransfers(tx) {
+  if (!tx || !tx.status || !tx.status.confirmed) return [];
+  return (tx.vout || []).filter((o) => o.scriptpubkey_address).map((o) => ({ to: o.scriptpubkey_address, asset: 'BTC', amount: rawToDecimal(BigInt(o.value), 8) }));
+}
+async function fetchJson(url) {
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 15000);
+  try { const r = await fetch(url, { signal: ac.signal, headers: { Accept: 'application/json' } }); if (!r.ok) return null; return await r.json(); }
+  catch { return null; } finally { clearTimeout(timer); }
+}
+// Looks the withdrawal up on its chain. Networks without an automatic check return ok:false with a clear reason.
+export async function checkPayoutOnChain(ctx, w, expectedAmount) {
+  if (w.network === 'SOL') {
+    const body = { jsonrpc: '2.0', id: 1, method: 'getTransaction', params: [w.txn_hash, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'finalized' }] };
+    const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 15000);
+    let j = null;
+    try { const r = await fetch(ctx.cfg.solanaRpcUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }); j = await r.json(); }
+    catch { j = null; } finally { clearTimeout(timer); }
+    if (!j || !j.result) return { ok: false, reason: 'transaction not found yet' };
+    return matchPayout({ transfers: parseSolanaTransfers(j.result), address: w.address, asset: w.asset, amount: expectedAmount });
+  }
+  if (w.network === 'BTC') {
+    const tx = await fetchJson(`${ctx.cfg.btcExplorerUrl}/tx/${encodeURIComponent(w.txn_hash)}`);
+    if (!tx) return { ok: false, reason: 'transaction not found yet' };
+    return matchPayout({ transfers: parseBtcTransfers(tx), address: w.address, asset: w.asset, amount: expectedAmount });
+  }
+  return { ok: false, reason: `automatic check is not set up for ${w.network} yet` };
+}
+// Marks a withdrawal paid: the reserved balance is released, the rest (if any) returns to the balance, and the customer is told.
+export async function finalizePaid(ctx, w, adminId, method) {
+  const st = settleAmounts(w.amount, w.paid_amount || w.amount, { rewardReason: w.reward_reason || '' });
+  const res = await ctx.store.tx(async (tx) => {
+    if ((await tx.update('withdrawals', { id: w.id, status: 'approved' }, { status: 'paid', paid_at: nowD(ctx), admin_id: adminId })) !== 1) throw new AppError(409, 'BAD_STATE');
+    const requested = dec(w.amount); const sent = dec(st.sent); const rest = dec(st.remainder); const rewardAmt = dec(st.reward);
+    const entries = [U(w.user_id, 'reserved', w.asset, neg(requested)), SYS('withdrawals', 'out', w.asset, sent)];
+    if (rewardAmt > 0n) entries.push(SYS('rewards', 'pool', w.asset, neg(rewardAmt)));
+    if (rest > 0n) entries.push(U(w.user_id, srcBucket(w.asset), w.asset, rest));
+    const j = await tx.postJournal({ kind: 'withdrawal_paid', idempotencyKey: `wd-paid:${w.id}`, entries, meta: { wd: w.public_id, txn: w.txn_hash, sent: st.sent, returned: st.remainder, method } });
+    await tx.update('withdrawals', { id: w.id }, { final_journal_id: j.journalId });
+    return w;
+  });
+  if (st.rewarded) await notify(ctx, { userId: w.user_id, kind: 'withdrawal_reward', payload: { sent: st.sent, reward: st.reward, asset: w.asset, reason: w.reward_reason || '' } });
+  else if (st.full) await notify(ctx, { userId: w.user_id, kind: 'withdrawal_paid', payload: { amount: st.sent, asset: w.asset } });
+  else await notify(ctx, { userId: w.user_id, kind: 'withdrawal_partial', payload: { sent: st.sent, remainder: st.remainder, asset: w.asset } });
+  return { verified: true, status: 'paid', method, sent: st.sent, returned: st.remainder };
+}
+export async function verifyWithdrawalPayment(ctx, adminId, publicId) {
+  const w = await ctx.store.get('withdrawals', { public_id: String(publicId) });
+  if (!w) throw new AppError(404, 'NOT_FOUND');
+  if (w.status !== 'approved' || !w.txn_hash) throw new AppError(409, 'BAD_STATE');
+  const st = settleAmounts(w.amount, w.paid_amount || w.amount, { rewardReason: w.reward_reason || '' });
+  const check = await checkPayoutOnChain(ctx, w, st.sent);
+  await audit(ctx, { actorType: 'admin', actorId: adminId, action: 'withdrawal_verify', targetType: 'withdrawal', targetId: publicId, details: { ok: check.ok, reason: check.reason, sent: st.sent } });
+  if (!check.ok) return { verified: false, reason: check.reason };
+  return finalizePaid(ctx, w, adminId, 'chain');
+}
+export async function adminDecideWithdrawal(ctx, adminId, publicId, action, { reason, txnHash, paidAmount, rewardReason } = {}) {
   const res = await ctx.store.tx(async (tx) => {
     const w = await tx.get('withdrawals', { public_id: String(publicId) }, { lock: true });
     if (!w) throw new AppError(404, 'NOT_FOUND');
     if (action === 'approve') {
-      if ((await tx.update('withdrawals', { id: w.id, status: 'pending' }, { status: 'approved', admin_id: adminId, decided_at: nowD(ctx) })) !== 1) throw new AppError(409, 'BAD_STATE');
+      if (w.status !== 'pending') throw new AppError(409, 'BAD_STATE');
+      const big = dec(w.usd_value || '0') >= dec(String(TWO_ADMIN_USDT));
+      if (!big) {
+        if ((await tx.update('withdrawals', { id: w.id, status: 'pending' }, { status: 'approved', admin_id: adminId, decided_at: nowD(ctx) })) !== 1) throw new AppError(409, 'BAD_STATE');
+        return { w, kind: 'withdrawal_approved' };
+      }
+      if (!w.approver_a) {
+        await tx.update('withdrawals', { id: w.id, status: 'pending' }, { approver_a: adminId });
+        return { w, kind: 'withdrawal_first_approval', pending: true };
+      }
+      if (String(w.approver_a) === String(adminId)) throw new AppError(409, 'SECOND_ADMIN_REQUIRED');
+      if ((await tx.update('withdrawals', { id: w.id, status: 'pending' }, { approver_b: adminId, status: 'approved', admin_id: adminId, decided_at: nowD(ctx) })) !== 1) throw new AppError(409, 'BAD_STATE');
       return { w, kind: 'withdrawal_approved' };
     }
     if (action === 'reject') {
@@ -1270,18 +1741,24 @@ export async function adminDecideWithdrawal(ctx, adminId, publicId, action, { re
       const j = await releaseWithdrawal(ctx, tx, w, 'withdrawal_release'); await tx.update('withdrawals', { id: w.id }, { final_journal_id: j.journalId });
       return { w, kind: 'withdrawal_rejected', reason };
     }
-    if (action === 'paid') {
+    if (action === 'submit') {
+      if (w.status !== 'approved') throw new AppError(409, 'BAD_STATE');
       const hash = String(txnHash || '').trim();
       if (hash.length < 6 || hash.length > 200) throw new AppError(400, 'TXN_HASH_REQUIRED');
-      if ((await tx.update('withdrawals', { id: w.id, status: 'approved' }, { status: 'paid', txn_hash: hash, paid_at: nowD(ctx), admin_id: adminId })) !== 1) throw new AppError(409, 'BAD_STATE');
-      const amt = dec(w.amount);
-      const j = await tx.postJournal({ kind: 'withdrawal_paid', idempotencyKey: `wd-paid:${w.id}`, entries: [U(w.user_id, 'reserved', w.asset, neg(amt)), SYS('withdrawals', 'out', w.asset, amt)], meta: { wd: w.public_id, txn: hash } });
-      await tx.update('withdrawals', { id: w.id }, { final_journal_id: j.journalId });
-      return { w, kind: 'withdrawal_paid' };
+      const rr = String(rewardReason || '').trim().slice(0, 300);
+      const st = settleAmounts(w.amount, paidAmount == null || String(paidAmount).trim() === '' ? w.amount : String(paidAmount).trim(), { rewardReason: rr });
+      if ((await tx.update('withdrawals', { id: w.id, status: 'approved' }, { txn_hash: hash, paid_amount: st.sent, reward_reason: st.rewarded ? rr : null, admin_id: adminId })) !== 1) throw new AppError(409, 'BAD_STATE');
+      return { w: { ...w, txn_hash: hash, paid_amount: st.sent }, kind: 'withdrawal_submitted' };
     }
     throw new AppError(400, 'BAD_ACTION');
   });
-  await notify(ctx, { userId: res.w.user_id, kind: res.kind, payload: { amount: fmt(dec(res.w.amount)), asset: res.w.asset, reason: res.reason } });
+  if (res.pending) {
+    await alertAdmins(ctx, 'withdrawal_needs_second_approval', { id: res.w.public_id, amount: fmt(dec(res.w.amount)), asset: res.w.asset });
+  } else if (res.kind === 'withdrawal_submitted') {
+    // no customer message until the chain check passes
+  } else {
+    await notify(ctx, { userId: res.w.user_id, kind: res.kind, payload: { amount: fmt(dec(res.w.amount)), asset: res.w.asset, reason: res.reason } });
+  }
   await audit(ctx, { actorType: 'admin', actorId: adminId, action: `withdrawal_${action}`, targetType: 'withdrawal', targetId: publicId, details: { reason: reason || null } });
   return { ok: true };
 }
@@ -1289,8 +1766,61 @@ export async function adminDecideWithdrawal(ctx, adminId, publicId, action, { re
 /* =============================== 21. BALANCES, HISTORY, NOTIFICATIONS =============================== */
 export async function balancesOf(ctx, user) {
   const b = await ctx.store.balances(user.id); const g = (k) => b[k] || '0';
+  const anyDeposit = (await ctx.store.list('deposits', { user_id: user.id }, { limit: 1 })).length > 0;
+  const anyBet = (await ctx.store.list('bets', { user_id: user.id }, { limit: 1 })).length > 0;
+  const holdingAccounts = await ctx.store.list('accounts', { owner_user_id: user.id, bucket: 'holding' }, { limit: 1 });
+  const anyHolding = holdingAccounts.length > 0 || COINS.some((c) => dec(g(`holding|${c}`) || '0') > 0n);
+  const anyUsdtInFund = dec(g('deposit|USDT') || '0') > 0n;
+  const inviteOnly = !anyDeposit && !anyBet && !anyHolding && !anyUsdtInFund;
+  const valuation = {};
+  for (const c of COINS) {
+    const stop = await ctx.store.get('holding_stops', { user_id: user.id, coin: c });
+    if (stop && !stop.resumed_at) { valuation[c] = { price: stop.stop_price, live: false }; continue; }
+    try { valuation[c] = { price: fmt((await spotPrice(ctx, c)).price), live: true }; }
+    catch { valuation[c] = { price: null, live: true }; }
+  }
   return { deposit: g('deposit|USDT'), earnings: g('earnings|USDT'), holdings: { BTC: g('holding|BTC'), ETH: g('holding|ETH'), SOL: g('holding|SOL') },
-    reserved: { USDT: g('reserved|USDT'), BTC: g('reserved|BTC'), ETH: g('reserved|ETH'), SOL: g('reserved|SOL') }, qualifyingReferrals: await qualifyingCount(ctx, user.id), withdrawNetworks: Object.keys(NETWORKS) };
+    reserved: { USDT: g('reserved|USDT'), BTC: g('reserved|BTC'), ETH: g('reserved|ETH'), SOL: g('reserved|SOL') }, valuation, inviteOnly, qualifyingReferrals: await qualifyingCount(ctx, user.id), withdrawNetworks: Object.keys(NETWORKS) };
+}
+// ---- Swap (Exchange): any pair among USDT, BTC, ETH, SOL, at the live price at the moment of the swap.
+// USDT comes from the Fund balance; coins come from holdings. The 1% fee stays in the pool. One ledger entry per swap.
+export async function swapNow(ctx, user, { from, to, amount, idemKey }) {
+  if (!ASSETS.includes(from) || !ASSETS.includes(to) || from === to) throw new AppError(400, 'BAD_PAIR', 'choose two different coins');
+  if (!idemKey) throw new AppError(400, 'IDEMPOTENCY_REQUIRED', 'missing request key');
+  const a = decOrNull(String(amount));
+  if (a == null || a <= 0n) throw new AppError(400, 'BAD_AMOUNT', 'invalid amount');
+  if (await isPaused(ctx, 'exchange_paused')) throw new AppError(503, 'EXCHANGE_PAUSED', 'exchange is paused');
+  const fromBucket = from === 'USDT' ? 'deposit' : 'holding';
+  const toBucket = to === 'USDT' ? 'deposit' : 'holding';
+  const bal = await ctx.store.balances(user.id);
+  if (dec(bal[`${fromBucket}|${from}`] || '0') < a) throw new AppError(400, 'INSUFFICIENT_FUNDS', 'not enough balance');
+  const fromP = from === 'USDT' ? '1' : fmt((await spotPrice(ctx, from)).price);
+  const toP = to === 'USDT' ? '1' : fmt((await spotPrice(ctx, to)).price);
+  const out = swapOutput({ amount: fmt(a), fromPriceUsd: fromP, toPriceUsd: toP });
+  const outD = dec(out);
+  const jr = await ctx.store.postJournal({ kind: 'exchange', idempotencyKey: `swap:${user.id}:${String(idemKey).slice(0, 80)}`,
+    entries: [U(user.id, fromBucket, from, neg(a)), SYS('exchange', 'pool', from, a), SYS('exchange', 'pool', to, neg(outD)), U(user.id, toBucket, to, outD)],
+    meta: { from, to, amount: fmt(a), received: out, fromPrice: fromP, toPrice: toP } });
+  await alertAdmins(ctx, 'new_swap', { from, to, amount: fmt(a), received: out, userId: user.id });
+  await notify(ctx, { userId: user.id, kind: 'swap_done', payload: { from, qty: out, coin: to } });
+  return { accepted: true, from, to, amount: fmt(a), received: out, fromPrice: fromP, toPrice: toP, journalId: jr.journalId };
+}
+// Stop trading: the coins stay in the holding. The holding is valued at the price it was stopped at, and never deleted.
+export async function stopTrading(ctx, user, coin) {
+  if (!COINS.includes(coin)) throw new AppError(400, 'BAD_COIN');
+  const have = await ctx.store.get('holding_stops', { user_id: user.id, coin });
+  if (have && !have.resumed_at) return { coin, stopped: true, stopPrice: have.stop_price };
+  const price = fmt((await spotPrice(ctx, coin)).price);
+  if (have) await ctx.store.update('holding_stops', { user_id: user.id, coin }, { stop_price: price, stopped_at: nowD(ctx), resumed_at: null });
+  else { try { await ctx.store.insert('holding_stops', { user_id: user.id, coin, stop_price: price }); } catch (e) { if (e.code !== 'DUPLICATE') throw e; } }
+  return { coin, stopped: true, stopPrice: price };
+}
+// Start trading again: the holding follows the live price from now on. Nothing is sold; the record is kept.
+export async function startTrading(ctx, user, coin) {
+  if (!COINS.includes(coin)) throw new AppError(400, 'BAD_COIN');
+  const have = await ctx.store.get('holding_stops', { user_id: user.id, coin });
+  if (have && !have.resumed_at) await ctx.store.update('holding_stops', { user_id: user.id, coin }, { resumed_at: nowD(ctx) });
+  return { coin, stopped: false };
 }
 const TX_TYPE = { deposit: 'deposit', bet_stake: 'bet', bet_win: 'payout', bet_loss: 'returned_stake', bet_void: 'returned_stake', purchase: 'purchase', referral_reward: 'referral_reward' };
 export async function transactionsOf(ctx, user) {
@@ -1301,7 +1831,8 @@ export async function transactionsOf(ctx, user) {
 }
 export async function notificationsOf(ctx, user) {
   const rows = await ctx.store.list('notifications', { user_id: user.id, audience: 'user' }, { order: 'id DESC', limit: 30 });
-  return { items: rows.filter((r) => NOTE_TEXT[r.kind]).map((r) => ({ id: r.id, text: NOTE_TEXT[r.kind](r.payload || {}), createdAt: r.created_at })) };
+  const lang = user.language || 'en';
+  return { items: rows.filter((r) => NOTE_I18N[r.kind]).map((r) => ({ id: r.id, text: noteWithEmoji(r.kind, noteFor(r.kind, r.payload || {}, lang)), createdAt: r.created_at })) };
 }
 
 /* =============================== 22. TRANSLATION (one file, no outside service, no key) =============================== */
@@ -1326,6 +1857,7 @@ export function translateFromFile(ctx, { target, strings }) {
 
 /* =============================== 23. ADMIN: Telegram identity + password + authenticator code =============================== */
 const ADMIN_PRE_MIN = 15;
+const TWO_ADMIN_USDT = '50000';
 export async function adminAuthTelegram(ctx, { initData, ip }) {
   await limit(ctx, ['adminauth', ip], 600, 20);
   const t = verifyInitData(initData, ctx.cfg.adminBotToken || ctx.cfg.botToken, { maxAgeSec: 3600, nowSec: Math.floor(ctx.now().getTime() / 1000) });
@@ -1359,17 +1891,7 @@ export async function adminPassword(ctx, token, { password }) {
   if (!(await verifyPassword(password, admin.password_hash))) { await audit(ctx, { actorType: 'admin', actorId: admin.id, action: 'admin_password_failed' }); throw new AppError(401, 'BAD_ADMIN_LOGIN'); }
   await ctx.store.update('admin_sessions', { id: session.id }, { stage: 'full', expires_at: addSec(ctx, ctx.cfg.adminSessionHours * 3600), reauth_at: nowD(ctx) });
   return { stage: 'full' };
-}
-export async function adminTotp(ctx, token, { code }) {
-  const { admin, session } = await adminSession(ctx, token, { need: 'totp' });
-  await limit(ctx, ['admintotp', admin.id], 900, 8);
-  if (!admin.totp_secret || !totpVerify(decryptSecret(ctx.cfg, admin.totp_secret), code, ctx.now().getTime())) { await audit(ctx, { actorType: 'admin', actorId: admin.id, action: 'admin_totp_failed' }); throw new AppError(401, 'BAD_ADMIN_CODE'); }
-  if (!admin.totp_enabled) await ctx.store.update('admins', { id: admin.id }, { totp_enabled: true });
-  await ctx.store.update('admin_sessions', { id: session.id }, { stage: 'full', expires_at: addSec(ctx, ctx.cfg.adminSessionHours * 3600), reauth_at: nowD(ctx) });
-  await audit(ctx, { actorType: 'admin', actorId: admin.id, action: 'admin_login' });
-  return { stage: 'full' };
-}
-export async function adminReauth(ctx, token, { password }) {
+}export async function adminReauth(ctx, token, { password }) {
   const { admin, session } = await adminSession(ctx, token);
   await limit(ctx, ['adminpw', admin.id], 900, 6);
   if (!(await verifyPassword(password, admin.password_hash))) throw new AppError(401, 'BAD_ADMIN_LOGIN');
@@ -1378,7 +1900,7 @@ export async function adminReauth(ctx, token, { password }) {
 }
 
 /* =============================== 24. ADMIN: dashboard data, reports and controls =============================== */
-const pubUser = (u) => ({ id: u.id, accountId: u.public_id, username: u.username, status: u.status, createdAt: u.created_at, ageConfirmedAt: u.age_confirmed_at });
+const pubUser = (u) => ({ id: u.id, accountId: u.public_id, username: u.username, language: u.language || null, avatar: u.avatar || null, permissions: u.permissions || {}, status: u.status, createdAt: u.created_at, ageConfirmedAt: u.age_confirmed_at });
 async function findUser(ctx, idOrName) {
   const s = String(idOrName);
   if (/^\d+$/.test(s)) return ctx.store.get('users', { id: Number(s) });
@@ -1430,7 +1952,7 @@ export async function adminWithdrawals(ctx, { status, offset = 0 }) {
   for (const w of rows) {
     const u = await ctx.store.get('users', { id: w.user_id }); const tg = await ctx.store.get('tg_identities', { user_id: w.user_id }); const cred = await ctx.store.get('credentials', { user_id: w.user_id }); const bal = await ctx.store.balances(w.user_id);
     const refs = await qualifyingCount(ctx, w.user_id);
-    items.push({ ...w, user: { id: u.id, accountId: u.public_id, username: u.username, status: u.status, telegramId: tg ? tg.tg_id : null, telegramUsername: tg ? tg.username : null, email: cred ? cred.email : null, registeredAt: u.created_at },
+    items.push({ ...w, user: { id: u.id, accountId: u.public_id, username: u.username, language: u.language || null, status: u.status, telegramId: tg ? tg.tg_id : null, telegramUsername: tg ? tg.username : null, email: cred ? cred.email : null, registeredAt: u.created_at },
       qualifyingReferrals: refs, balanceNow: bal[`${srcBucket(w.asset)}|${w.asset}`] || '0', reservedNow: bal[`reserved|${w.asset}`] || '0', eligible: { minimum: dec(w.usd_value || '0') >= dec(String(ctx.cfg.minWithdrawUsdt)), referrals: refs >= ctx.cfg.requiredReferrals } });
   }
   return { items };
@@ -1452,7 +1974,7 @@ export async function adminAdjust(ctx, adminId, { userId, bucket, asset, amount,
   await audit(ctx, { actorType: 'admin', actorId: adminId, action: 'ledger_adjustment', targetType: 'user', targetId: u.id, details: { bucket, asset, amount: fmt(a), reason, journal: j.journalId } });
   return { ok: true, journalId: j.journalId };
 }
-const SWITCHES = ['bets_paused', 'withdrawals_paused', 'purchases_paused'];
+const SWITCHES = ['app_frozen', 'predict_paused', 'exchange_paused', 'withdrawals_paused'];
 export async function adminSettings(ctx) { const o = {}; for (const k of SWITCHES) o[k] = await isPaused(ctx, k); return o; }
 export async function adminSetSetting(ctx, adminId, { key, on }) {
   if (!SWITCHES.includes(key) || typeof on !== 'boolean') throw new AppError(400, 'BAD_REQUEST');
@@ -1519,6 +2041,9 @@ export function createApp({ store, cfg, mailer, fetchImpl = globalThis.fetch, no
   add('POST', '/auth/telegram-login', 'none', async (r, res) => { const o = await telegramWidgetLogin(ctx, { authData: r.body.authData, ip: r.ip, geo: r.geo }); setCookie(res, o.session.token, o.session.expires.getTime()); return { user: o.user }; });
   add('POST', '/auth/logout', 'none', async (r, res) => { await logout(ctx, r.token); clearCookie(res); return {}; });
   add('POST', '/auth/password-reset/start', 'none', async (r) => { await resetStart(ctx, { email: r.body.email, ip: r.ip }); return {}; });
+  add('POST', '/auth/telegram-account/start', 'none', async (r) => telegramAccountStart(ctx, { email: r.body.email, ip: r.ip }));
+  add('POST', '/auth/telegram-account/verify', 'none', async (r) => telegramAccountVerify(ctx, { email: r.body.email, code: r.body.code, ip: r.ip }));
+  add('POST', '/auth/telegram-account/password', 'none', async (r, res) => { const o = await telegramAccountPassword(ctx, { email: r.body.email, password: r.body.password }); setCookie(res, o.session.token, o.session.expires.getTime()); return { user: o.user }; });
   add('POST', '/auth/password-reset/confirm', 'none', async (r) => { await resetConfirm(ctx, { email: r.body.email, code: r.body.code, password: r.body.password, ip: r.ip }); return {}; });
   add('POST', '/auth/link/start', 'user', async (r) => { await linkStart(ctx, r.user, { identifier: r.body.identifier, password: r.body.password, ip: r.ip }); return {}; });
   add('POST', '/auth/link/confirm', 'user', (r) => linkConfirm(ctx, r.user, { code: r.body.code, ip: r.ip }));
@@ -1526,6 +2051,9 @@ export function createApp({ store, cfg, mailer, fetchImpl = globalThis.fetch, no
 
   /* --- profile --- */
   add('GET', '/profile', 'any', (r) => profileOf(ctx, r.user));
+  add('POST', '/profile/language', 'user', (r) => setProfileLanguage(ctx, r.user, String(r.body.language || '')));
+  add('POST', '/profile/avatar', 'user', (r) => setProfileAvatar(ctx, r.user, r.body.avatar === null ? null : String(r.body.avatar || '').toUpperCase()));
+  add('POST', '/profile/permissions', 'user', (r) => setProfilePermissions(ctx, r.user, { notif: r.body.notif, loc: r.body.loc }));
   add('POST', '/profile/username', 'user', (r) => setUsername(ctx, r.user, r.body.username));
   add('POST', '/profile/age-confirmation', 'user', (r) => { need(r.body.confirmed === true); return confirmAge(ctx, r.user, r.body.policyVersion); });
   add('POST', '/profile/email/start', 'user', async (r) => { await emailLinkStart(ctx, r.user, { email: r.body.email, ip: r.ip }); return {}; });
@@ -1535,33 +2063,43 @@ export function createApp({ store, cfg, mailer, fetchImpl = globalThis.fetch, no
 
   /* --- money screens --- */
   add('GET', '/balances', 'user', (r) => balancesOf(ctx, r.user));
+  add('POST', '/holdings/stop', 'user', (r) => stopTrading(ctx, r.user, String(r.body.coin || '').toUpperCase()));
+  add('POST', '/holdings/start', 'user', (r) => startTrading(ctx, r.user, String(r.body.coin || '').toUpperCase()));
+  add('POST', '/swap', 'user', (r) => swapNow(ctx, r.user, { from: String(r.body.from || '').toUpperCase(), to: String(r.body.to || '').toUpperCase(), amount: r.body.amount, idemKey: r.headers['idempotency-key'] }));
   add('GET', '/transactions', 'user', (r) => transactionsOf(ctx, r.user));
   add('GET', '/notifications', 'user', (r) => notificationsOf(ctx, r.user));
   add('GET', '/referral', 'user', (r) => referralInfo(ctx, r.user));
   add('GET', '/deposit/address', 'user', (r) => getDepositAddress(ctx, r.user, String(r.query.network || '').toUpperCase()));
-  add('POST', '/buy/quote', 'user', (r) => createQuote(ctx, r.user, { coin: r.body.coin, amountUsdt: r.body.amountUsdt }));
-  add('POST', '/buy/execute', 'user', (r) => executeQuote(ctx, r.user, { quoteId: r.body.quoteId }));
-  add('GET', '/bets', 'user', async (r) => ({ items: (await store.list('bets', { user_id: r.user.id }, { order: 'id DESC', limit: 100 })).map(betView) }));
-  add('POST', '/bets', 'user', (r) => placeBet(ctx, r.user, { coin: r.body.coin, prediction: r.body.prediction, stake: r.body.stake, idemKey: r.idemKey }));
+  add('GET', '/predict', 'user', async (r) => ({ items: (await store.list('bets', { user_id: r.user.id }, { order: 'id DESC', limit: 100 })).map(betView) }));
+  add('POST', '/predict', 'user', (r) => placeBet(ctx, r.user, { coin: r.body.coin, prediction: r.body.prediction, stake: r.body.stake, idemKey: r.idemKey }));
   add('POST', '/withdrawals', 'user', (r) => createWithdrawal(ctx, r.user, { asset: r.body.asset, network: r.body.network, amount: r.body.amount, address: r.body.address, idemKey: r.idemKey }));
   add('POST', '/withdrawals/:id/cancel', 'user', (r) => cancelWithdrawal(ctx, r.user, r.params.id));
+  add('GET', '/withdrawals/mine', 'user', (r) => listMyWithdrawals(ctx, r.user));
+  add('POST', '/withdrawals/cancel', 'user', (r) => cancelWithdrawal(ctx, r.user, String(r.body.id || '')));
   add('POST', '/translations', 'none', (r) => translateFromFile(ctx, { target: String(r.body.target || ''), strings: r.body.strings }));
   add('GET', '/prices', 'none', async () => { const o = {}; for (const c of COINS) o[c] = fmt((await spotPrice(ctx, c)).price); return o; });
   add('GET', '/chart', 'none', (r) => chartPoints(ctx, String(r.query.coin || '').toUpperCase()));
 
   /* --- provider callback and scheduled jobs --- */
+  add('POST', '/webhooks/paymos', 'none', async (r) => {
+    const ok = ctx.cfg.paymosWebhookSecret && verifyPaymosWebhook({ secret: ctx.cfg.paymosWebhookSecret, header: r.headers['x-webhook-signature'], rawBody: r.raw, nowSec: Math.floor(ctx.now().getTime() / 1000) });
+    if (!ok) throw new AppError(401, 'BAD_SIGNATURE', 'signature check failed');
+    const ev = JSON.parse(r.raw || '{}');
+    if (String(ev.event_type || '').startsWith('payment_channel.deposit')) return { ok: true, outcome: (await creditPaymosDeposit(ctx, ev.data || {})).outcome };
+    return { ok: true, outcome: 'ignored_event' };
+  });
   add('POST', '/webhooks/plisio', 'none', async (r) => { const o = await plisioCallback(ctx, { raw: r.raw, body: r.body, ip: r.ip }); return { ok: true, outcome: o.outcome }; });
   const cron = async (r, fn) => { const given = String(r.headers['x-cron-secret'] || (r.headers.authorization || '').replace(/^Bearer /i, '')); if (!cfg.cronSecret || !safeEq(given, cfg.cronSecret)) throw new AppError(401, 'UNAUTHORIZED'); return fn(); };
   for (const m of ['GET', 'POST']) {
     add(m, '/jobs/settle', 'none', (r) => cron(r, () => settleDueBets(ctx)));
     add(m, '/jobs/reconcile', 'none', (r) => cron(r, () => reconcileDeposits(ctx)));
+    add(m, '/jobs/paymos-feed', 'none', (r) => cron(r, () => paymosFeedSweep(ctx)));
     add(m, '/jobs/maintenance', 'none', (r) => cron(r, () => maintenance(ctx)));
   }
 
   /* --- admin: login --- */
   add('POST', '/admin/auth/telegram', 'none', (r) => adminAuthTelegram(ctx, { initData: r.body.initData, ip: r.ip }));
   add('POST', '/admin/auth/password', 'none', (r) => adminPassword(ctx, r.token, { password: r.body.password }));
-  add('POST', '/admin/auth/totp', 'none', (r) => adminTotp(ctx, r.token, { code: r.body.code }));
   add('POST', '/admin/reauth', 'admin', (r) => adminReauth(ctx, r.token, { password: r.body.password }));
   add('POST', '/admin/logout', 'admin', async (r) => { await store.update('admin_sessions', { id: r.adminSession.id }, { revoked_at: nowD(ctx) }); return {}; });
   /* --- admin: data --- */
@@ -1570,20 +2108,29 @@ export function createApp({ store, cfg, mailer, fetchImpl = globalThis.fetch, no
   add('GET', '/admin/users/:id', 'admin', (r) => adminUserFull(ctx, r.params.id));
   add('POST', '/admin/users/:id/status', 'adminReauth', (r) => adminSetStatus(ctx, r.admin.id, r.params.id, r.body.status, r.body.reason));
   add('GET', '/admin/deposits', 'admin', async (r) => ({ items: await store.list('deposits', r.query.status ? { status: r.query.status } : {}, { order: 'id DESC', limit: 100, offset: off(r) }) }));
-  add('GET', '/admin/bets', 'admin', async (r) => ({ items: await store.list('bets', r.query.status ? { status: r.query.status } : {}, { order: 'id DESC', limit: 100, offset: off(r) }) }));
-  add('GET', '/admin/purchases', 'admin', async (r) => ({ items: await store.list('purchases', {}, { order: 'id DESC', limit: 100, offset: off(r) }) }));
+  add('GET', '/admin/predict', 'admin', async (r) => ({ items: await store.list('bets', r.query.status ? { status: r.query.status } : {}, { order: 'id DESC', limit: 100, offset: off(r) }) }));
+  add('GET', '/admin/exchange', 'admin', async (r) => ({ items: await store.list('purchases', {}, { order: 'id DESC', limit: 100, offset: off(r) }) }));
   add('GET', '/admin/referrals', 'admin', async (r) => ({ items: await store.list('referrals', {}, { order: 'id DESC', limit: 100, offset: off(r) }) }));
   add('GET', '/admin/withdrawals', 'admin', (r) => adminWithdrawals(ctx, { status: r.query.status, offset: off(r) }));
-  for (const act of ['approve', 'reject', 'paid']) add('POST', `/admin/withdrawals/:id/${act}`, 'adminReauth', (r) => adminDecideWithdrawal(ctx, r.admin.id, r.params.id, act, { reason: r.body.reason, txnHash: r.body.txnHash }));
+  add('POST', '/admin/withdrawals/:id/verify', 'adminReauth', (r) => verifyWithdrawalPayment(ctx, r.admin.id, r.params.id));
+  add('POST', '/admin/withdrawals/:id/submit-and-verify', 'adminReauth', async (r) => {
+    await adminDecideWithdrawal(ctx, r.admin.id, r.params.id, 'submit', { txnHash: r.body.txnHash, paidAmount: r.body.paidAmount, rewardReason: r.body.rewardReason });
+    const w = await ctx.store.get('withdrawals', { public_id: String(r.params.id) });
+    if (AUTO_CHECKED_NETWORKS.includes(w.network)) return verifyWithdrawalPayment(ctx, r.admin.id, r.params.id);
+    return finalizePaid(ctx, w, r.admin.id, 'manual');
+  });
+  for (const act of ['approve', 'reject', 'submit']) add('POST', `/admin/withdrawals/:id/${act}`, 'adminReauth', (r) => adminDecideWithdrawal(ctx, r.admin.id, r.params.id, act, { reason: r.body.reason, txnHash: r.body.txnHash, paidAmount: r.body.paidAmount, rewardReason: r.body.rewardReason }));
   add('GET', '/admin/notifications', 'admin', async () => ({ items: await store.list('notifications', { audience: 'admin' }, { order: 'id DESC', limit: 100 }) }));
   add('GET', '/admin/audit', 'admin', async (r) => ({ items: await store.list('audit_log', {}, { order: 'id DESC', limit: 200, offset: off(r) }) }));
   add('GET', '/admin/events', 'admin', async () => ({ items: await store.list('provider_events', {}, { order: 'id DESC', limit: 100 }) }));
   add('POST', '/admin/ledger/adjust', 'adminReauth', (r) => adminAdjust(ctx, r.admin.id, r.body));
   add('GET', '/admin/settings', 'admin', () => adminSettings(ctx));
+  add('GET', '/admin/providers', 'admin', async () => ({ providers: await getProviders(ctx) }));
+  add('GET', '/admin/email-status', 'admin', async () => ({ primary: ctx.cfg.smtp.user || null, backup: ctx.cfg.smtpBackup.user || null, sentToday: await ctx.store.emailSentToday(), dailyLimit: ctx.cfg.emailDailyCap, failoverAt: ctx.cfg.emailDailyCap }));
+  add('POST', '/admin/providers/:name', 'adminReauth', (r) => setProviderState(ctx, r.admin.id, r.params.name, r.body.state));
   add('POST', '/admin/settings', 'adminReauth', (r) => adminSetSetting(ctx, r.admin.id, { key: r.body.key, on: r.body.on }));
   add('POST', '/admin/jobs/:name', 'admin', async (r) => { if (r.params.name === 'settle') return settleDueBets(ctx); if (r.params.name === 'reconcile') return reconcileDeposits(ctx); throw new AppError(404, 'NOT_FOUND'); });
   /* --- admin: reports --- */
-  add('GET', '/admin/reports/summary', 'admin', () => adminOverview(ctx));
   add('GET', '/admin/reports/daily', 'admin', async (r) => ({ items: await store.dailyStats(Number(r.query.days) || 30) }));
   add('GET', '/admin/reports/locations', 'admin', () => adminLocationReport(ctx));
   add('GET', '/admin/reports/shared-networks', 'admin', () => adminSharedNetworks(ctx));
@@ -1603,6 +2150,8 @@ export function createApp({ store, cfg, mailer, fetchImpl = globalThis.fetch, no
       }
       const route = routes.map((rt) => { const m = rt.method === req.method && rt.re.exec(url.pathname); return m ? { rt, m } : null; }).find(Boolean);
       if (!route) return send(404, { code: 'NOT_FOUND' });
+      const frozenExempt = /^\/(health|admin\/|jobs\/|webhooks\/|auth\/logout|translations)/.test(url.pathname);
+      if (!frozenExempt && await isPaused(ctx, 'app_frozen')) throw new AppError(503, 'APP_FROZEN', 'The app is temporarily paused');
       const raw = req.method === 'GET' ? '' : await readBody(req);
       let body = {};
       if (raw) { try { body = JSON.parse(raw); } catch { if (/x-www-form-urlencoded/.test(req.headers['content-type'] || '')) body = Object.fromEntries(new URLSearchParams(raw)); else throw new AppError(400, 'BAD_JSON'); } }
