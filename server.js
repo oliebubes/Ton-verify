@@ -537,7 +537,13 @@ function buildStore(q) {
 }
 export async function createPgStore(databaseUrl, { schema = null, max = 5 } = {}) {
   const pg = (await import('pg')).default;
-  const pool = new pg.Pool({ connectionString: databaseUrl, max, idleTimeoutMillis: 20000, connectionTimeoutMillis: 10000 });
+  // The connection is encrypted. The database's certificate is self-signed, so it is accepted without checking its issuer.
+  const dbUrl = new URL(databaseUrl); dbUrl.searchParams.delete('sslmode');
+  // If the database's CA certificate is given (DATABASE_CA_PEM in Hostless, as plain text), the server checks the certificate against it.
+  // Line breaks may be written as \n inside the single line that is pasted into Hostless.
+  const caPem = String(process.env.DATABASE_CA_PEM || '').replace(/\\n/g, '\n').trim();
+  const ssl = caPem ? { ca: caPem, rejectUnauthorized: true } : { rejectUnauthorized: false };
+  const pool = new pg.Pool({ connectionString: dbUrl.toString(), ssl, max, idleTimeoutMillis: 20000, connectionTimeoutMillis: 10000 });
   if (schema) pool.on('connect', (c) => c.query(`SET search_path TO ${schema}, public`));
   const store = buildStore(pool);
   store.tx = async (fn) => {
